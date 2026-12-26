@@ -73,11 +73,17 @@
   Test: SidebarRowMenuTests.groupsAreOneItemOrOneSubmenu
   Test: SidebarRowMenuTests.pinAndCloseGroupAndUnpinGroupEachUndoInOneStep
   Test: LeavePageTests.everyWayToCloseSeveralAsksAndStayKeepsThemAll
+- Undo after choosing Leave on a group member → reopen the page without a second Leave prompt. Reloading it by hand still asks.
+  Test: LeavePageTests.undoingPinAndCloseGroupAfterLeaveRestoresTheDraftPage
 - Unpin Group on a single pinned group folder → bring the group back into Tabs. Keep its current page selected or show its first page. Neither command appears in private windows.
   Test: SidebarRowMenuTests.aSavedGroupReopensFromTheLibraryAlone
   Test: SidebarRowMenuTests.unpinGroupKeepsTheSelectedPage
   Test: SidebarRowMenuTests.onlyASinglePinnedGroupOffersUnpinGroup
   Test: SidebarRowMenuTests.privateWindowsLeavePinnedGroupsAlone
+- Undo Unpin Group or redo Pin and Close Group → ask before closing pages with unsaved changes. Stay keeps the group and the same Undo or Redo available. A delayed answer never undoes another change.
+  Test: LeavePageTests.undoingUnpinGroupAsksBeforeClosingAPageItOpened
+  Test: LeavePageTests.redoingPinAndCloseGroupKeepsRedoWhenAPageStays
+  Test: FolderBulkTests.anAnswerToAnEarlierUndoNeverUndoesANewerStep
 - Pin Split View on a page of a split → both pages are pinned and stay a split.
   Test: SavePathTests.aSplitViewMovesAsOne
 - Pin Tab or Pin Split View from a tab's menu, or ⌘D → the Edit menu says Undo Pin Tab; after Unpin Tab, Undo Unpin Tab.
@@ -279,6 +285,8 @@
   Test: FolderRankTests.aPagePutBackAfterAnotherWasPinnedKeepsItsSideOfAFolder
   Test: FolderRankTests.aLiveFolderPutBackKeepsOtherFoldersOnTheirRow
   Test: SidebarRowMenuTests.theStepBeforeARemovedSplitStillUndoes
+- Unpin Group → only the group's own pages become tabs. Subfolders move up one level with their pages and splits still pinned. Moving the whole folder to Tabs brings its subfolders’ pages too, keeping nested groups together.
+  Test: SidebarRowMenuTests.unpinningAGroupKeepsItsSubfoldersIntact
 - Unpin a page of a pinned group → the whole group comes back as a group of tabs.
   Test: PinnedGroupTests.pinningAGroupOfTabsKeepsItWholeAsOneFolder
 - The pinned section folded with the chevron by the space's name → only the pinned pages that are open and the page you're on show, each under the folders on its way; one asleep or not loaded since Zigzag reopened doesn't.

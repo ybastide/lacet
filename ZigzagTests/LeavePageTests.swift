@@ -39,6 +39,12 @@ import WebKit
     private static func server(counting forms: ProfileProxyTests.Counter) throws -> LocalPageServer {
         let pdf = SafePDFTests.pdf(pages: 1)
         return try LocalPageServer { method, path in
+            if path == "/versioned-draft" {
+                forms.add()
+                var reply = LocalPageServer.Reply.html(page(asks: true))
+                reply.headers["Cache-Control"] = "max-age=0"
+                return reply
+            }
             if path == "/paper.pdf" { return LocalPageServer.Reply(headers: ["Content-Type": "application/pdf"], body: pdf) }
             guard method == "POST" else { return Self.respond(method: method, path: path) }
             forms.add()
@@ -592,6 +598,108 @@ import WebKit
             manager.move(draft, to: 1, nesting: .under(front.id))
             manager.setNestedTabsCollapsed(front, true)
             try await expectAsks("⌘W on a tab with tabs folded under it") { controller.closeTab(nil) }
+        }
+    }
+
+    @Test func undoingUnpinGroupAsksBeforeClosingAPageItOpened() async throws {
+        try await inWindow(["/plain", "/draft", "/plain"]) { controller, tabs in
+            let manager = controller.tabManager, undo = controller.sidebarUndo
+            let group = try #require(manager.makeGroup(with: Array(tabs.dropFirst()), name: "Writing"))
+            let folder = try #require(manager.pinGroup(group))
+            manager.close(Array(tabs.dropFirst()))
+            undo.removeAllActions()
+            controller.unpinGroup(folder.id)
+            let pages = manager.tabs(inGroup: group)
+            let draft = try #require(pages.first)
+            try #require(await until { draft.webView?.isLoading == false && draft.webView?.title == "draft" })
+            try await use([draft], in: manager)
+            manager.select(tabs[0])
+            let turn = undo.turn(redo: false)
+            undo.undo()
+            try #require(await until { asking(controller) || draft.isClosed })
+            try #require(asking(controller))
+            PageDialogSheet.debugCancel()
+            try #require(await until { !asking(controller) })
+            try await use([draft], in: manager)
+            manager.select(tabs[0])
+            #expect(undo.turn(redo: false) == turn)
+            #expect(Library.shared.folder(folder.id) == nil)
+            #expect(manager.tabs(inGroup: group).map(\.id) == pages.map(\.id))
+            #expect(pages.allSatisfy { !$0.isClosed })
+
+            undo.undo()
+            try #require(await until { asking(controller) })
+            PageDialogSheet.debugConfirm()
+            try #require(await until { pages.allSatisfy { $0.isClosed } })
+            #expect(Library.shared.folder(folder.id)?.bookmarkIDs == folder.bookmarkIDs)
+            #expect(undo.redoActionName == BrowserWindowController.unpinGroupTitle)
+            undo.redo()
+            #expect(manager.tabs(inGroup: group).count == pages.count)
+        }
+    }
+
+    @Test func redoingPinAndCloseGroupKeepsRedoWhenAPageStays() async throws {
+        try await inWindow(["/plain", "/plain", "/plain"]) { controller, tabs in
+            let manager = controller.tabManager, undo = controller.sidebarUndo
+            let group = try #require(manager.makeGroup(with: Array(tabs.dropFirst()), name: "Writing"))
+            let url = tabs[1].keptURL.deletingLastPathComponent().appendingPathComponent("draft")
+            undo.removeAllActions()
+            controller.pinAndCloseGroup(group)
+            try #require(await until { tabs[1].isClosed })
+            undo.undo()
+            let pages = manager.tabs(inGroup: group)
+            let draft = try #require(pages.first)
+            manager.select(draft)
+            try #require(await until { draft.webView?.isLoading == false && draft.webView?.title == "draft" })
+            _ = draft.load(url)
+            try #require(await until { draft.webView?.isLoading == false && draft.webView?.url == url })
+            try await use([draft], in: manager)
+            manager.select(tabs[0])
+
+            let turn = undo.turn(redo: true)
+            undo.redo()
+            try #require(await until { asking(controller) })
+            PageDialogSheet.debugCancel()
+            try #require(await until { !asking(controller) })
+            try await use([draft], in: manager)
+            manager.select(tabs[0])
+            #expect(undo.turn(redo: true) == turn)
+            #expect(pages.allSatisfy { !$0.isClosed })
+            undo.redo()
+            try #require(await until { asking(controller) })
+            PageDialogSheet.debugConfirm()
+            try #require(await until { pages.allSatisfy { $0.isClosed } })
+            #expect(undo.undoActionName == BrowserWindowController.pinAndCloseGroupTitle)
+            undo.undo()
+            #expect(manager.tabs(inGroup: group).count == pages.count)
+        }
+    }
+
+    @Test func undoingPinAndCloseGroupAfterLeaveRestoresTheDraftPage() async throws {
+        let requests = ProfileProxyTests.Counter()
+        try await inWindow(["/plain", "/versioned-draft", "/plain"], counting: requests) { controller, tabs in
+            let manager = controller.tabManager, undo = controller.sidebarUndo
+            let group = try #require(manager.makeGroup(with: Array(tabs.dropFirst()), name: "Writing"))
+            let original = tabs[1].keptURL
+            try await use([tabs[1]], in: manager)
+            undo.removeAllActions()
+            controller.pinAndCloseGroup(group)
+            try #require(await until { asking(controller) })
+            PageDialogSheet.debugConfirm()
+            try #require(await until { tabs[1].isClosed })
+            let served = requests.count
+            undo.undo()
+            let draft = try #require(manager.tabs(inGroup: group).first)
+            manager.select(draft)
+            try #require(await until {
+                asking(controller) || (requests.count > served && draft.webView?.isLoading == false && draft.webView?.title == "draft")
+            })
+            try #require(!asking(controller))
+            #expect(draft.webView?.url == original)
+            try await use([draft], in: manager)
+            draft.reload()
+            try #require(await until { asking(controller) })
+            PageDialogSheet.debugCancel()
         }
     }
 

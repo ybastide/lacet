@@ -1800,7 +1800,8 @@ final class TabManager {
 
     /// Unpins a pinned group (#209) back into a tab group, with its folder's name and fold state.
     private func unpin(_ folder: BookmarkFolder, returning bookmarkID: UUID, toIndex index: Int?, in space: UUID) -> Tab? {
-        let ids = Library.shared.allBookmarkIDs(inFolder: folder.id)
+        // Only direct members belong to this group. Subfolders keep their own pages when the folder goes.
+        let ids = folder.bookmarkIDs
         var pages: [(id: UUID, tab: Tab)] = []
         for id in ids {
             let icon = Library.shared.bookmark(id)?.icon
@@ -3397,6 +3398,10 @@ final class TabManager {
                 && now.tabs.keys.filter(ids.contains).count == ids.count
         }
 
+        func openedPages(since before: Arrangement) -> Bool {
+            tabs.keys.contains { before.tabs[$0] == nil }
+        }
+
         /// The same tabs, in the same places.
         func isSame(as other: Arrangement, checkingGroupFold: Bool = false,
                     checkingNestedFold: Set<UUID> = []) -> Bool {
@@ -3460,12 +3465,21 @@ final class TabManager {
         restore(target, undoing: done)
     }
 
+    /// Only tabs created by the step being undone. A tab closed and reopened since has a new ID.
+    func pagesClosedByRestoring(_ target: Arrangement, undoing done: Arrangement) -> [Tab] {
+        pagesToClose(target: reopened(target), done: reopened(done))
+    }
+
+    private func pagesToClose(target: Arrangement, done: Arrangement) -> [Tab] {
+        allTabs.filter { target.tabs[$0.id] == nil && done.tabs[$0.id] != nil }
+    }
+
     /// Puts the tabs back as `target` had them, undoing `done`: tabs `done` made are closed, kept pages it closed open
     /// again at the page they were on, and tabs opened since stay.
     func restore(_ target: Arrangement, undoing done: Arrangement) {
         let target = reopened(target), done = reopened(done)
         let now = arrangement
-        let undone = allTabs.filter { target.tabs[$0.id] == nil && done.tabs[$0.id] != nil }
+        let undone = pagesToClose(target: target, done: done)
         if !undone.isEmpty {
             // As closing several does, the one you're on last, so ⇧⌘T brings each back.
             closedLimit = max(closedLimit, undone.count + 50)
