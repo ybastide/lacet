@@ -21,6 +21,7 @@ Estas são as notas de versão do Zigzag em português do Brasil, traduzidas do 
 - No Split View com a barra de endereço em Ocultar automaticamente, uma página que carrega no outro painel volta a ter sua barra. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - Em tela cheia, o Esc usado pela própria página, como para fechar uma prévia no Reddit, não sai mais da tela cheia. Agradecimentos a [Lakeland97](https://github.com/Lakeland97). ([#1013](https://github.com/ZigaoWang/zigzag/issues/1013))
 - A barra lateral da borda da tela não traz mais a janela do navegador para a frente do app que você está usando. Só um clique, algo que você escolhe ou uma página fechada ali que pergunta se você quer sair fazem isso. Agradecimentos a [Lakeland97](https://github.com/Lakeland97). ([#1015](https://github.com/ZigaoWang/zigzag/issues/1015))
+- Ajustes › Rede agora informa quando o DNS criptografado do próprio Mac, como a Retransmissão Privada do iCloud, busca os endereços no lugar do servidor de DNS seguro que você escolheu. Antes, o servidor escolhido aparecia mesmo nesse caso. O macOS sempre dá prioridade ao próprio DNS criptografado, e isso não mudou.
 
 ## [1.1.0] - 2026-12-18
 

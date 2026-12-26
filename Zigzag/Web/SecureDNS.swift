@@ -1,3 +1,4 @@
+import dnssd
 import Foundation
 import Network
 import WebKit
@@ -94,6 +95,51 @@ nonisolated struct SecureDNSResolver: Equatable, Hashable, Sendable {
         let context = NWParameters.PrivacyContext(description: "Lacet Secure DNS")
         context.requireEncryptedNameResolution(true, fallbackResolver: configuration)
         return context
+    }
+}
+
+/// The Mac's own encrypted DNS (iCloud Private Relay, a DNS profile): macOS asks it in place of the server a profile chose.
+enum MacEncryptedDNS {
+    /// Whether it answered when last checked.
+    static var answers = false {
+        didSet { if answers != oldValue { changed.send() } }
+    }
+    static let changed = Signal<Void>()
+    /// Tests give their own.
+    static var check: @Sendable () async -> Bool = { await answersLookups() }
+    private static var isChecking = false
+    private static var checksAgain = false
+
+    /// Checks again. Asked for during a check, one more follows it.
+    static func refresh() {
+        guard !isChecking else { return checksAgain = true }
+        isChecking = true
+        Task {
+            repeat {
+                checksAgain = false
+                answers = await check()
+            } while checksAgain
+            isChecking = false
+        }
+    }
+
+    /// Looks up a name no one has, naming a server that isn't there: only the Mac's own encrypted DNS can answer.
+    /// Over UDP, so an answer opens nothing. No answer in time, as with no network, counts as no.
+    nonisolated static func answersLookups() async -> Bool {
+        let nowhere = SecureDNSResolver(url: URL(string: "https://127.0.0.1:9/dns-query")!, addresses: ["127.0.0.1"])
+        let parameters = NWParameters.udp
+        parameters.preferNoProxies = true
+        parameters.setPrivacyContext(nowhere.privacyContext())
+        let link = ProxyLink(NWConnection(host: NWEndpoint.Host("\(UUID().uuidString.lowercased()).example.com"), port: 443, using: parameters), queue: .global())
+        defer { link.cancel() }
+        do {
+            try await link.open(timeout: 3)
+            return true
+        } catch NWError.dns(let code) {
+            return [kDNSServiceErr_NoSuchRecord, kDNSServiceErr_NoSuchName].contains(Int(code))
+        } catch {
+            return false
+        }
     }
 }
 

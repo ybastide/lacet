@@ -21,6 +21,7 @@ Bunlar Zigzag’in CHANGELOG.md’den çevrilen Türkçe sürüm notlarıdır. U
 - Bölünmüş görünümde adres çubuğu Otomatik Gizle’deyken, diğer bölmede yüklenen bir sayfanın çubuğu geri geliyor. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - Tam ekranda, Reddit’te bir önizlemeyi kapatmak gibi sayfanın kendisinin kullandığı Esc, artık tam ekrandan çıkarmıyor. Teşekkürler: [Lakeland97](https://github.com/Lakeland97). ([#1013](https://github.com/ZigaoWang/zigzag/issues/1013))
 - Ekran kenarındaki kenar çubuğu artık tarayıcı penceresini kullandığınız uygulamanın önüne getirmiyor. Bunu yalnızca bir tıklama, seçtiğiniz bir işlem veya orada kapattığınız bir sayfanın ayrılıp ayrılmayacağınızı sorması yapıyor. Teşekkürler: [Lakeland97](https://github.com/Lakeland97). ([#1015](https://github.com/ZigaoWang/zigzag/issues/1015))
+- Ayarlar › Ağ artık adresleri seçtiğiniz Güvenli DNS sunucusu yerine Mac’inizin iCloud Özel Geçişi gibi kendi şifreli DNS’i aradığında bunu belirtiyor. Önceden bu durumda da seçtiğiniz sunucu gösteriliyordu. macOS her zaman kendi şifreli DNS’ine öncelik verir ve bu değişmedi.
 
 ## [1.1.0] - 2026-12-18
 

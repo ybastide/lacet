@@ -10999,6 +10999,89 @@
         }
       }
     },
+    "Your Mac’s own encrypted DNS, like iCloud Private Relay, looks up addresses instead of %@." : {
+      "comment" : "Under Secure DNS in Settings › Network while macOS asks its own encrypted DNS (iCloud Private Relay, a DNS profile) and not the server chosen. The placeholder is the DNS service chosen, like Cloudflare, or a server's name.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das eigene verschlüsselte DNS deines Mac, etwa iCloud Privat-Relay, sucht die Adressen anstelle von %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El DNS cifrado propio de tu Mac, como el relay privado de iCloud, busca las direcciones en lugar de %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le DNS chiffré de votre Mac, comme le Relais privé iCloud, recherche les adresses à la place de %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il DNS cifrato del Mac, come Relay privato iCloud, cerca gli indirizzi al posto di %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ではなく、iCloudプライベートリレーなどMac自体の暗号化DNSがアドレスを調べています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 대신 iCloud 비공개 릴레이와 같은 Mac 자체의 암호화된 DNS가 주소를 찾습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De eigen versleutelde DNS van je Mac, zoals Privédoorgifte in iCloud, zoekt de adressen op in plaats van %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresy wyszukuje własny szyfrowany DNS Twojego Maca, na przykład Przekazywanie prywatne iCloud, a nie %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O DNS criptografado do próprio Mac, como a Retransmissão Privada do iCloud, busca os endereços no lugar de %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адреса ищет собственный зашифрованный DNS вашего Mac, например Частный узел iCloud, а не %@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresleri %@ yerine Mac’inizin iCloud Özel Geçişi gibi kendi şifreli DNS’i arar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由 Mac 自己的加密 DNS（例如 iCloud 专用代理）查找地址，而不是 %@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由 Mac 自己的加密 DNS（例如 iCloud 私密轉送）查詢位址，而不是 %@。"
+          }
+        }
+      }
+    },
     "Your Mac’s proxy looks up addresses, so Secure DNS doesn’t apply. Choose Direct to use it." : {
       "comment" : "Under Secure DNS in Settings › Network when Proxy is System and the Mac's settings name a proxy.",
       "localizations" : {

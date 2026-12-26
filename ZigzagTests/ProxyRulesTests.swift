@@ -462,9 +462,12 @@ struct ProfileProxyTests {
         let suite = "ProfileProxyTests-\(UUID().uuidString)"
         let saved = ProxySettings.defaults
         let savedMac = ProfileProxy.systemProxySettings
+        let savedDNS = (MacEncryptedDNS.check, MacEncryptedDNS.answers)
         init() {
             ProxySettings.defaults = UserDefaults(suiteName: suite)!
             ProfileProxy.systemProxySettings = { [:] }
+            MacEncryptedDNS.check = { false }
+            MacEncryptedDNS.answers = false
         }
         func done(_ profiles: UUID...) {
             for id in profiles {
@@ -474,8 +477,28 @@ struct ProfileProxyTests {
             ProxySettings.defaults.removeScratchSuite(suite)
             ProxySettings.defaults = saved
             ProfileProxy.systemProxySettings = savedMac
+            (MacEncryptedDNS.check, MacEncryptedDNS.answers) = savedDNS
         }
     }
+
+    /// Whether macOS asks the encrypted DNS server an app names: with a DNS of its own (iCloud Private Relay, a DNS
+    /// profile) it never does, and no test can watch its lookups there. Asked apart from `MacEncryptedDNS`.
+    nonisolated static let asksTheServerNamed = Task { () -> Bool in
+        guard let resolver = try? await LocalResolver() else { return true }
+        defer { resolver.stop() }
+        let context = NWParameters.PrivacyContext(description: "Which DNS answers")
+        context.requireEncryptedNameResolution(true, fallbackResolver: .https(
+            URL(string: "https://127.0.0.1:\(resolver.port)/dns-query")!,
+            serverAddresses: [.hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: UInt16(resolver.port))!)]))
+        let parameters = NWParameters.udp
+        parameters.setPrivacyContext(context)
+        let connection = NWConnection(host: NWEndpoint.Host("\(UUID().uuidString.lowercased()).example.com"), port: 443, using: parameters)
+        connection.start(queue: .global())
+        defer { connection.cancel() }
+        for _ in 0..<60 where resolver.connections == 0 { try? await Task.sleep(for: .milliseconds(50)) }
+        return resolver.connections > 0
+    }
+    nonisolated static let needsTheServerNamed: Comment = "this Mac has an encrypted DNS of its own, which macOS asks instead"
 
     /// A DNS over HTTPS server's address on loopback that notes each connection and its first bytes, then closes it:
     /// a lookup sent to it fails.
@@ -964,7 +987,8 @@ struct ProfileProxyTests {
 
     // MARK: Secure DNS (#996)
 
-    @Test func secureDNSAsksOnlyItsResolverAndFailsClosed() async throws {
+    @Test(.enabled(ProfileProxyTests.needsTheServerNamed) { await ProfileProxyTests.asksTheServerNamed.value })
+    func secureDNSAsksOnlyItsResolverAndFailsClosed() async throws {
         let resolver = try await LocalResolver()
         defer { resolver.stop() }
         // As the services are given: a name, and the addresses it's known at.
@@ -989,7 +1013,8 @@ struct ProfileProxyTests {
         #expect(ProxyTunnel.usesSecureDNS("example.com"))
     }
 
-    @Test func secureDNSCarriesThePagesOnSystemAndDirect() async throws {
+    @Test(.enabled(ProfileProxyTests.needsTheServerNamed) { await ProfileProxyTests.asksTheServerNamed.value })
+    func secureDNSCarriesThePagesOnSystemAndDirect() async throws {
         let resolver = try await LocalResolver()
         defer { resolver.stop() }
         let scratch = Scratch()
@@ -1088,7 +1113,8 @@ struct ProfileProxyTests {
         #expect(ProfileProxy.secureDNSState(of: id) == .inUse)
     }
 
-    @Test func zigzagsOwnFetchesTakeSecureDNS() async throws {
+    @Test(.enabled(ProfileProxyTests.needsTheServerNamed) { await ProfileProxyTests.asksTheServerNamed.value })
+    func zigzagsOwnFetchesTakeSecureDNS() async throws {
         let resolver = try await LocalResolver()
         defer { resolver.stop() }
         let scratch = Scratch()
@@ -1132,7 +1158,8 @@ struct ProfileProxyTests {
 
     /// An icon, a style sheet or a notification's picture through Secure DNS: neither its name nor its page's is looked
     /// up by this Mac (#1057).
-    @Test func whatAPageNamesIsNeverLookedUpPlainly() async throws {
+    @Test(.enabled(ProfileProxyTests.needsTheServerNamed) { await ProfileProxyTests.asksTheServerNamed.value })
+    func whatAPageNamesIsNeverLookedUpPlainly() async throws {
         let resolver = try await LocalResolver()
         defer { resolver.stop() }
         let scratch = Scratch()
@@ -1176,7 +1203,8 @@ struct ProfileProxyTests {
     }
 
     /// A tab closed before its page said which icons it has: they're still asked for through Secure DNS (#1057).
-    @Test func aClosedTabsIconIsNeverLookedUpPlainly() async throws {
+    @Test(.enabled(ProfileProxyTests.needsTheServerNamed) { await ProfileProxyTests.asksTheServerNamed.value })
+    func aClosedTabsIconIsNeverLookedUpPlainly() async throws {
         let resolver = try await LocalResolver()
         defer { resolver.stop() }
         let scratch = Scratch()
@@ -1276,7 +1304,8 @@ struct ProfileProxyTests {
         func add() { lock.withLock { value += 1 } }
     }
 
-    @Test func anUnreachableResolverFailsInSeconds() async throws {
+    @Test(.enabled(ProfileProxyTests.needsTheServerNamed) { await ProfileProxyTests.asksTheServerNamed.value })
+    func anUnreachableResolverFailsInSeconds() async throws {
         // Nothing listens on the discard port.
         let given = SecureDNSResolver(url: URL(string: "https://127.0.0.1:9/dns-query")!, addresses: ["127.0.0.1"])
         let checks = Counter()
@@ -1300,7 +1329,8 @@ struct ProfileProxyTests {
         #expect(!(await ProxyTunnel.reaches(given)))
     }
 
-    @Test func aResolverThatCanBeReachedKeepsTheNormalTimeout() async throws {
+    @Test(.enabled(ProfileProxyTests.needsTheServerNamed) { await ProfileProxyTests.asksTheServerNamed.value })
+    func aResolverThatCanBeReachedKeepsTheNormalTimeout() async throws {
         let resolver = try await LocalResolver()
         defer { resolver.stop() }
         let given = SecureDNSResolver(url: URL(string: "https://127.0.0.1:\(resolver.port)/dns-query")!, addresses: ["127.0.0.1"])
@@ -1314,6 +1344,58 @@ struct ProfileProxyTests {
         #expect(answered.value == nil)
         #expect(!tunnel.resolverDown)
         tunnel.stop()
+    }
+
+    /// The Mac's own encrypted DNS takes the chosen server's place: Settings and the report say so, and stop once it's gone.
+    @Test func theMacsOwnEncryptedDNSIsSaid() async throws {
+        let scratch = Scratch()
+        let profile = UUID()
+        defer { scratch.done(profile) }
+        let rows = ProxySettingsRows()
+        rows.show(profile: profile)
+        // One the test before this asked for may still be on its way.
+        try await Task.sleep(for: .milliseconds(100))
+        // Off: nothing is asked.
+        let asked = Counter()
+        MacEncryptedDNS.check = { asked.add(); return true }
+        rows.show(profile: profile)
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(asked.count == 0)
+
+        ProxySettings.setSecureDNS(SecureDNSSetting(mode: .quad9), for: profile)
+        rows.show(profile: profile)
+        #expect(try await eventually { MacEncryptedDNS.answers })
+        #expect(ProfileProxy.secureDNSState(of: profile) == .macDNS)
+        #expect(rows.dnsRow.detailText == "Your Mac’s own encrypted DNS, like iCloud Private Relay, looks up addresses instead of Quad9.")
+        #expect(ProfileProxy.secureDNSReport(profiles: [Profile.defaultID, profile]) == "off; another profile quad9, not in use: the Mac's own encrypted DNS")
+        // A proxy that looks names up comes first.
+        ProxySettings.set(manual(.http, port: 9), for: profile)
+        #expect(ProfileProxy.secureDNSState(of: profile) == .manualProxy)
+        ProxySettings.set(ProxySetting(), for: profile)
+
+        MacEncryptedDNS.check = { false }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        #expect(try await eventually { !MacEncryptedDNS.answers })
+        #expect(ProfileProxy.secureDNSState(of: profile) == .inUse)
+        #expect(rows.dnsRow.detailText.contains("with Quad9, encrypted"))
+    }
+
+    /// Secure DNS coming on, with no Settings open, asks once whose DNS answers.
+    @Test func secureDNSComingOnAsksWhoseDNSAnswers() async throws {
+        let scratch = Scratch()
+        let profile = UUID()
+        defer { scratch.done(profile) }
+        MacEncryptedDNS.check = { true }
+        let store = WKWebsiteDataStore.nonPersistent()
+        ProfileProxy.follow(store, profile: profile)
+        ProxySettings.setSecureDNS(SecureDNSSetting(mode: .quad9), for: profile)
+        #expect(try await eventually { MacEncryptedDNS.answers })
+        #expect(store.proxyConfigurations.count == 1)
+    }
+
+    @Test func theMacsOwnEncryptedDNSIsFound() async {
+        #expect(await MacEncryptedDNS.answersLookups() != Self.asksTheServerNamed.value)
     }
 
     @Test func theReportSaysTheSecureDNSModeNeverTheAddress() {
@@ -1460,17 +1542,21 @@ struct ProxyFailureTests {
 
     /// A profile's Secure DNS server that can't be reached: the page fails in seconds and names the server, never its
     /// whole address.
-    @Test func anUnreachableSecureDNSServerIsNamed() async throws {
-        let saved = (ProxySettings.defaults, ProfileProxy.systemProxySettings)
+    @Test(.enabled(ProfileProxyTests.needsTheServerNamed) { await ProfileProxyTests.asksTheServerNamed.value })
+    func anUnreachableSecureDNSServerIsNamed() async throws {
+        let saved = (ProxySettings.defaults, ProfileProxy.systemProxySettings, MacEncryptedDNS.check, MacEncryptedDNS.answers)
         let suite = "ProxyFailureTests-\(UUID().uuidString)"
         ProxySettings.defaults = try #require(UserDefaults(suiteName: suite))
         ProfileProxy.systemProxySettings = { [:] }
+        MacEncryptedDNS.check = { false }
+        MacEncryptedDNS.answers = false
         let profile = UUID()
         defer {
             ProxySettings.setSecureDNS(SecureDNSSetting(), for: profile)
             ProxySettings.defaults.removeScratchSuite(suite)
             ProxySettings.defaults = saved.0
             ProfileProxy.systemProxySettings = saved.1
+            (MacEncryptedDNS.check, MacEncryptedDNS.answers) = (saved.2, saved.3)
         }
         let store = WKWebsiteDataStore.nonPersistent()
         ProfileProxy.follow(store, profile: profile)

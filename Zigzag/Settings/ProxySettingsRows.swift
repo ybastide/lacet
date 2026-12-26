@@ -7,7 +7,8 @@ final class ProxySettingsRows: NSObject {
     /// A row came or went, or a line under one changed: the page lays out again.
     var onLayoutChange: (() -> Void)?
     private(set) var profile = Profile.defaultID
-    private var token: SignalToken?
+    private var tokens: [SignalToken] = []
+    private var activation: NSObjectProtocol?
 
     /// What's kept for a profile.
     private struct Kept: Equatable {
@@ -86,10 +87,25 @@ final class ProxySettingsRows: NSObject {
         for (row, field) in [(serverRow, host), (usernameRow, username), (passwordRow, password), (bypassRow, bypass), (dnsAddressRow, dnsAddress)] {
             field.field.setAccessibilityLabel(row.titleText)
         }
-        token = ProxySettings.changed.observe { [weak self] id in
-            guard let self, id == self.profile else { return }
-            self.follow()
+        tokens = [
+            ProxySettings.changed.observe { [weak self] id in
+                guard let self, id == self.profile else { return }
+                self.follow()
+            },
+            MacEncryptedDNS.changed.observe { [weak self] in self?.refreshDetails() },
+        ]
+        // iCloud Private Relay or a DNS profile may have been turned on or off in System Settings.
+        activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkMacDNS() }
         }
+    }
+
+    isolated deinit {
+        if let activation { NotificationCenter.default.removeObserver(activation) }
+    }
+
+    private func checkMacDNS() {
+        if [.inUse, .macDNS].contains(ProfileProxy.secureDNSState(of: profile)) { MacEncryptedDNS.refresh() }
     }
 
     private static func field(_ placeholder: String, width: CGFloat, secure: Bool = false) -> FilledField {
@@ -118,6 +134,7 @@ final class ProxySettingsRows: NSObject {
             field.isInvalid = false
         }
         refreshDetails()
+        checkMacDNS()
     }
 
     private func showChoices() {
@@ -181,6 +198,7 @@ final class ProxySettingsRows: NSObject {
     private func keep(_ setting: SecureDNSSetting) {
         shown.dns = setting
         ProxySettings.setSecureDNS(setting, for: profile)
+        checkMacDNS()
     }
 
     private func choseMode(_ index: Int) {
@@ -277,13 +295,16 @@ final class ProxySettingsRows: NSObject {
     /// The line under Secure DNS: what looks addresses up, and why when it isn't the server chosen.
     private func secureDNSDetail() -> String {
         let setting = ProxySettings.secureDNS(for: profile)
+        let name = setting.mode == .custom ? (setting.resolver?.url.host() ?? "") : Self.title(of: setting.mode)
         switch ProfileProxy.secureDNSState(of: profile) {
         case .off:
             return String(localized: "Pages look up addresses with your Mac’s DNS settings.", comment: "Explanation under Secure DNS in Settings › Network with Off chosen.")
         case .noAddress:
             return String(localized: "Until an address is entered, Secure DNS is off.", comment: "Under Secure DNS in Settings › Network with Custom chosen and no address entered yet.")
+        case .macDNS:
+            return String(localized: "Your Mac’s own encrypted DNS, like iCloud Private Relay, looks up addresses instead of \(name).",
+                          comment: "Under Secure DNS in Settings › Network while macOS asks its own encrypted DNS (iCloud Private Relay, a DNS profile) and not the server chosen. The placeholder is the DNS service chosen, like Cloudflare, or a server's name.")
         case .inUse:
-            let name = setting.mode == .custom ? (setting.resolver?.url.host() ?? "") : Self.title(of: setting.mode)
             return String(localized: "Pages and Zigzag’s own requests look up addresses with \(name), encrypted. If it can’t be reached, pages don’t load.",
                           comment: "Explanation under Secure DNS in Settings › Network while it's in use. The placeholder is the DNS service, like Cloudflare, or a server's name.")
         case .macProxy:
