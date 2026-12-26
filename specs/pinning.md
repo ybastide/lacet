@@ -69,6 +69,15 @@
   Test: SavePathTests.aLinkToAnotherViewMakesItsOwnPin
 - ⌘D or Pin Group on a tab in a group → the whole group is pinned as one folder named after it; one ⌘Z brings the group back.
   Test: PinnedGroupTests.commandDSavesTheWholeGroupAndUndoes
+- Pin and Close Group on a tab group → keep the pages in a pinned folder, including their order and splits, and close them. Stay on any page leaves the whole group untouched. Undo brings it back with the same selection.
+  Test: SidebarRowMenuTests.groupsAreOneItemOrOneSubmenu
+  Test: SidebarRowMenuTests.pinAndCloseGroupAndUnpinGroupEachUndoInOneStep
+  Test: LeavePageTests.everyWayToCloseSeveralAsksAndStayKeepsThemAll
+- Unpin Group on a single pinned group folder → bring the group back into Tabs. Keep its current page selected or show its first page. Neither command appears in private windows.
+  Test: SidebarRowMenuTests.aSavedGroupReopensFromTheLibraryAlone
+  Test: SidebarRowMenuTests.unpinGroupKeepsTheSelectedPage
+  Test: SidebarRowMenuTests.onlyASinglePinnedGroupOffersUnpinGroup
+  Test: SidebarRowMenuTests.privateWindowsLeavePinnedGroupsAlone
 - Pin Split View on a page of a split → both pages are pinned and stay a split.
   Test: SavePathTests.aSplitViewMovesAsOne
 - Pin Tab or Pin Split View from a tab's menu, or ⌘D → the Edit menu says Undo Pin Tab; after Unpin Tab, Undo Unpin Tab.
@@ -174,6 +183,8 @@
 - Just below the last row inside an open folder → moving the pointer a full step right from where the row was picked up sets the line one level in, so the row becomes that folder's last child. Short of that step it lands after the folder at the level of the row below.
   Test: PinnedDropTests.aPinnedRowBelowAFoldersLastChildPicksAfterTheBlockOrInside
   Test: PinnedDropTests.aPinnedRowBelowAnOpenFolderAtTheEndOfTheListPicksAfterItOrInside
+- Drag a pinned page from another window just below an open folder's last page → at the child indent in the destination window it goes in last. At the folder's own indent it lands after the folder.
+  Test: CrossWindowNestedSeamTests.anIncomingPinBelowTheLastPageOfAFolderUsesTheTargetIndent
 - Every other gap, with or without a pick-up point → the row's level, whatever the pointer's sideways position.
   Test: PinnedDropTests.anOrdinaryGapKeepsTheRowsLevelWhateverThePointerX
   Test: PinnedDropTests.overAnOpenFoldersChildrenTakesTheRowsLevelWithoutAPickUpPoint

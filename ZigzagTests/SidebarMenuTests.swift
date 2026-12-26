@@ -715,6 +715,34 @@ struct SidebarRowMenuTests {
         }
     }
 
+    @Test func aGroupDoesNotCountTowardAddToFolder() throws {
+        try inWindow(["A", "B", "C", "D"], local: true) { controller, tabs, _ in
+            let id = try #require(controller.tabManager.makeGroup(with: [tabs[1], tabs[2]], name: "Reading"))
+            let group = SidebarItem.tabGroup(id)
+            let one = SidebarMenus.markedMenu(for: [group, .tab(tabs[3].id)], controller: controller)
+            #expect(titles(one).contains("Add 1 to New Folder"))
+            let two = SidebarMenus.markedMenu(for: [.tab(tabs[0].id), group, .tab(tabs[3].id)], controller: controller)
+            #expect(titles(two).contains("Add 2 to New Folder"))
+        }
+    }
+
+    @Test func moveToSpaceKeepsPickedGroupsAndTabsTogetherAtTheTop() throws {
+        try inWindow(["Stay", "B", "C", "D"], local: true) { controller, tabs, _ in
+            let manager = controller.tabManager
+            let group = try #require(manager.makeGroup(with: [tabs[1], tabs[2]], name: "Reading"))
+            let other = Library.shared.addSpace(name: "Other").id
+            let existing = manager.newTab(url: nil, spaceID: other, select: false)
+            oneStep(controller.sidebarUndo) {
+                controller.moveMarked([.tabGroup(group), .tab(tabs[3].id)], to: other)
+            }
+            #expect(manager.tabs(in: other).map(\.id) == [tabs[1].id, tabs[2].id, tabs[3].id, existing.id])
+            #expect(manager.tabs(inGroup: group).map(\.id) == [tabs[1].id, tabs[2].id])
+            controller.sidebarUndo.undo()
+            #expect(manager.currentTabs.map(\.id) == tabs.map(\.id))
+            #expect(manager.tabs(in: other).map(\.id) == [existing.id])
+        }
+    }
+
     @Test func pickedTabsSleepTogether() throws {
         try inWindow(["A", "B", "C"], local: true) { controller, tabs, _ in
             tabs[1].ensureWebView()
@@ -1347,6 +1375,12 @@ struct SidebarRowMenuTests {
             #expect(there.currentTabs.map(\.displayTitle) == ["X"])
             #expect(manager.currentTabs.map(\.displayTitle) == ["C", "A", "B"])
             #expect(manager.partner(of: tabs[0])?.displayTitle == "B")
+            let reopened = try #require(manager.partner(of: tabs[0]))
+            #expect(reopened !== tabs[1])
+            undo.redo()
+            #expect(there.currentTabs.first === reopened && manager.split(for: tabs[0]) == nil)
+            undo.undo()
+            #expect(manager.partner(of: tabs[0]) === reopened)
             controller.sidebarUndo.undo()
             #expect(manager.currentTabs.map(\.displayTitle) == ["A", "B", "C"])
             #expect(manager.partner(of: tabs[0])?.displayTitle == "B")
@@ -1445,7 +1479,138 @@ struct SidebarRowMenuTests {
             #expect(titles(add) == ["New Group", "-", "Reading"])
             #expect(titles(SidebarMenus.itemMenu(for: .tab((tabs[0]).id), controller: controller)).contains("Remove from Group"))
             let header = SidebarMenus.groupMenu(for: try #require(manager.group(group)), controller: controller)
-            #expect(titles(header) == ["Collapse Group", "-", "Ungroup", "Move to Space", "-", "Rename", "-", "Close Group"])
+            #expect(titles(header) == ["Collapse Group", "-", "Ungroup", "Move to Space", "-", "Rename", "-", "Pin and Close Group", "Close Group"])
+        }
+    }
+
+    /// Put a group away from its header and bring it back from the folder (#1074). Each click is one step,
+    /// including the split and the change of selection. Undo may recreate the tabs.
+    @Test func pinAndCloseGroupAndUnpinGroupEachUndoInOneStep() throws {
+        try inWindow(["Outside", "Reading", "Left", "Right"], local: true) { controller, tabs, space in
+            let manager = controller.tabManager, undo = controller.sidebarUndo
+            manager.makeSplit(tabs[2], with: tabs[3])
+            let group = try #require(manager.makeGroup(with: Array(tabs.dropFirst()), name: "Research"))
+            manager.select(tabs[3])
+            let urls = tabs.dropFirst().map(\.keptURL)
+            @MainActor func putAway() throws -> BookmarkFolder {
+                let folder = try #require(Library.shared.folders(in: space).first { $0.groupID == group })
+                #expect(folder.name == "Research")
+                #expect(folder.bookmarkIDs.compactMap { Library.shared.bookmark($0)?.url } == urls)
+                #expect(folder.bookmarkIDs.allSatisfy { manager.bookmarkTab(for: $0) == nil })
+                let right = try #require(folder.bookmarkIDs.last)
+                #expect(Library.shared.pinnedSplit(containing: right)?.ids == Array(folder.bookmarkIDs.suffix(2)))
+                #expect(manager.currentTabs.map(\.id) == [tabs[0].id])
+                #expect(manager.selectedTab === tabs[0])
+                return folder
+            }
+            @MainActor func open(selected: Int) throws {
+                #expect(!Library.shared.folders(in: space).contains { $0.groupID == group })
+                #expect(manager.group(group)?.name == "Research")
+                let pages = manager.tabs(inGroup: group)
+                try #require(pages.map(\.keptURL) == urls)
+                #expect(manager.split(for: pages[1])?.ids == [pages[1].id, pages[2].id])
+                #expect(manager.selectedTab === pages[selected])
+            }
+            let header = SidebarMenus.groupMenu(for: try #require(manager.group(group)), controller: controller)
+            undo.removeAllActions()
+            try oneStep(undo) { try run(header.items.first { $0.title == "Pin and Close Group" }) }
+            _ = try putAway()
+            #expect(tabs.dropFirst().allSatisfy { $0.isClosed })
+            try #require(undo.undoActionName == "Pin and Close Group")
+            undo.undo()
+            try open(selected: 2)
+            #expect(!undo.canUndo)
+            undo.redo()
+            let folder = try putAway()
+            let menu = SidebarMenus.folderMenu(for: folder, controller: controller)
+            #expect(Array(titles(menu).prefix(2)) == ["Open All in Tabs", "Unpin Group"])
+            try oneStep(undo) { try run(menu.items.first { $0.title == "Unpin Group" }) }
+            try open(selected: 0)
+            try #require(undo.undoActionName == "Unpin Group")
+            undo.undo()
+            _ = try putAway()
+            undo.redo()
+            try open(selected: 0)
+        }
+    }
+
+    /// A new window with only the saved library has no closed tabs or undo stack to draw on.
+    @Test func aSavedGroupReopensFromTheLibraryAlone() throws {
+        let library = Library.shared
+        var saved = Data(), urls: [URL] = []
+        try inWindow(["Outside", "Notes", "Left", "Right"], local: true) { controller, tabs, _ in
+            let manager = controller.tabManager
+            manager.makeSplit(tabs[2], with: tabs[3])
+            let group = try #require(manager.makeGroup(with: Array(tabs.dropFirst()), name: "Later"))
+            urls = tabs.dropFirst().map(\.keptURL)
+            controller.pinAndCloseGroup(group)
+            saved = try JSONEncoder().encode(Library.Stored(spaces: library.spaces, searchEngine: library.searchEngine))
+        }
+        try inWindow(["Outside"], local: true) { controller, _, space in
+            var restored = library.contents
+            restored.spaces = try JSONDecoder().decode(Library.Stored.self, from: saved).spaces
+            library.replaceContents(restored)
+            let manager = controller.tabManager
+            try #require(manager.recentlyClosedTabs.isEmpty)
+            let folder = try #require(library.folders(in: space).first { $0.name == "Later" })
+            let group = try #require(folder.groupID)
+            controller.unpinGroup(folder.id)
+            let pages = manager.tabs(inGroup: group)
+            try #require(pages.map(\.keptURL) == urls)
+            #expect(manager.group(group)?.name == "Later")
+            #expect(manager.selectedTab === pages[0])
+            #expect(manager.split(for: pages[1])?.ids == [pages[1].id, pages[2].id])
+        }
+    }
+
+    @Test func unpinGroupKeepsTheSelectedPage() throws {
+        try inWindow(["First", "Second"], local: true) { controller, tabs, _ in
+            let manager = controller.tabManager
+            let group = try #require(manager.makeGroup(with: tabs, name: "Reading"))
+            manager.select(tabs[1])
+            let pin = SidebarMenus.itemMenu(for: .tab(tabs[1].id), controller: controller)
+            try run(pin.items.first { $0.title == "Pin Group" })
+            let id = try #require(tabs[1].bookmarkID)
+            let folder = try #require(Library.shared.pinnedGroup(containing: id))
+            #expect(manager.selectedTab === tabs[1])
+            let menu = SidebarMenus.folderMenu(for: folder, controller: controller)
+            try run(menu.items.first { $0.title == "Unpin Group" })
+            #expect(manager.tabs(inGroup: group).map(\.id) == tabs.map(\.id))
+            #expect(manager.selectedTab === tabs[1])
+        }
+    }
+
+    @Test func onlyASinglePinnedGroupOffersUnpinGroup() throws {
+        try inWindow(["Outside", "First", "Second"], local: true) { controller, tabs, space in
+            let manager = controller.tabManager
+            let group = try #require(manager.makeGroup(with: Array(tabs.dropFirst()), name: "Reading"))
+            let folder = try #require(manager.pinGroup(group))
+            let marks = pins(["Extra"], in: space)
+            let plain = try #require(Library.shared.addFolder(named: "Other", with: marks.map(\.id), in: space))
+            #expect(!titles(SidebarMenus.folderMenu(for: plain, controller: controller)).contains("Unpin Group"))
+            let list = controller.sidebar.list
+            list.mark(folders: [folder.id, plain.id])
+            #expect(Set(list.marked) == [.folder(folder.id), .folder(plain.id)])
+            #expect(!titles(SidebarMenus.folderMenu(for: folder, controller: controller)).contains("Unpin Group"))
+        }
+    }
+
+    @Test func privateWindowsLeavePinnedGroupsAlone() throws {
+        try inWindow(["First", "Second"], isPrivate: true, local: true) { controller, tabs, space in
+            let manager = controller.tabManager
+            let group = try #require(manager.makeGroup(with: tabs, name: "Private"))
+            let header = SidebarMenus.groupMenu(for: try #require(manager.group(group)), controller: controller)
+            #expect(!titles(header).contains("Pin and Close Group"))
+            #expect(titles(header).last == "Close Group")
+            let pin = Bookmark(url: Bookmark.emptyTab, title: "Saved")
+            Library.shared.addPinnedGroup([pin], named: "Saved", group: UUID(), isOpen: true, to: space)
+            let folder = try #require(Library.shared.pinnedGroup(containing: pin.id))
+            #expect(!titles(SidebarMenus.folderMenu(for: folder, controller: controller)).contains("Unpin Group"))
+            let before = Library.shared.snapshot
+            controller.pinAndCloseGroup(group)
+            controller.unpinGroup(folder.id)
+            #expect(Library.shared.snapshot == before)
+            #expect(manager.tabs(inGroup: group).map(\.id) == tabs.map(\.id))
         }
     }
 

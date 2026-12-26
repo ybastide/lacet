@@ -15,13 +15,13 @@ Worktrees go in `../zigzag-wt/<name>`, beside the main checkout, not in `.claude
 
 ### Building and signing
 
-- `project.yml` is the source of truth. Change settings there and run `xcodegen generate`, never in Xcode: Xcode writes
-  its own edits to `Zigzag.xcodeproj`, which then block `git pull`. Discard those.
-- `xcodegen` writes the app's two "Embed Dependencies" phases in either order, at random. A diff that only swaps them
-  means nothing: discard it.
-- `DEVELOPMENT_TEAM` in `project.yml` is the fork's (`Q8YV24TK5X`), so a plain build signs. Upstream's is `432GL3WKY2`:
-  keep the fork's when a merge conflicts there. To sign some other way for one build, point `XCODE_XCCONFIG_FILE` at an
-  xcconfig: it wins over every target's settings, and it's how CI signs ad hoc (`scripts/ci-prepare.sh`).
+- `project.yml` is the source of truth. Change settings there and run `scripts/generate.sh`, never in Xcode: Xcode writes
+  its own edits to `Zigzag.xcodeproj`, which then block `git pull`. Discard those. Not plain `xcodegen generate`: it
+  writes the app's two "Embed Dependencies" phases in either order, at random.
+- The fork's team is `Q8YV24TK5X`, so a plain build signs. It's in `Config/Debug.xcconfig` for Debug and in `project.yml`
+  for Release. Upstream's is `432GL3WKY2`: keep the fork's when a merge conflicts there. To sign some other way for one
+  build, point `XCODE_XCCONFIG_FILE` at an xcconfig: it wins over every target's settings, and it's how CI signs ad hoc
+  (`scripts/ci-prepare.sh`).
 - Apple has not granted Lacet the passkey entitlement (`com.apple.developer.web-browser.public-key-credential`). The
   comments that say it has, in `project.yml` and `ZigzagRelease.entitlements`, are upstream's, about Zigzag.
 
@@ -43,7 +43,7 @@ Two builds can have the same version and build number: compare `codesign -dvvv` 
 
 ### Merging from upstream
 
-- After a merge, run `scripts/rebrand.py --sources`, then `xcodegen generate`. The top of [README.md](README.md) says
+- After a merge, run `scripts/rebrand.py --sources`, then `scripts/generate.sh`. The top of [README.md](README.md) says
   how the name is applied.
 - If upstream adds an `AGENTS.md`, the first merge conflicts. Keep this section first and put upstream's text below the
   marker; later merges then go through on their own unless both sides change the same lines.

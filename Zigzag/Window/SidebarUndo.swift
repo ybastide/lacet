@@ -74,7 +74,8 @@ extension BrowserWindowController {
     /// they were (the same pages, names and places, open or not); ⇧⌘Z does the change again.
     /// `puttingBack`: the change only takes pinned pages or folders away, and ⌘Z puts back just those, whatever else
     /// changed in the library since.
-    func pageChange(_ name: String, puttingBack: Bool = false, _ change: @escaping () -> Void) {
+    func pageChange(_ name: String, puttingBack: Bool = false, checkingGroupFold: Bool = false,
+                    checkingNestedFold: Set<UUID> = [], _ change: @escaping () -> Void) {
         // One step of a bigger change: the outer one records it all.
         if isInPageChange { change(); return }
         let before = (library: Library.shared.snapshot, tabs: tabManager.arrangement)
@@ -83,11 +84,18 @@ extension BrowserWindowController {
         isInPageChange = false
         let after = (library: Library.shared.snapshot, tabs: tabManager.arrangement)
         guard before.library != after.library || !before.tabs.isSame(as: after.tabs) else { return }
-        if puttingBack { registerPutBack(name, before: before, after: after, change) } else { registerPageUndo(name, before: before, after: after, change) }
+        if puttingBack {
+            registerPutBack(name, before: before, after: after, change)
+        } else {
+            registerPageUndo(name, before: before, after: after, checkingGroupFold: checkingGroupFold,
+                             checkingNestedFold: checkingNestedFold, change)
+        }
     }
 
     private func registerPageUndo(_ name: String, before: (library: Library.Snapshot, tabs: TabManager.Arrangement),
-                                  after: (library: Library.Snapshot, tabs: TabManager.Arrangement), _ change: @escaping () -> Void) {
+                                  after: (library: Library.Snapshot, tabs: TabManager.Arrangement),
+                                  checkingGroupFold: Bool = false, checkingNestedFold: Set<UUID> = [],
+                                  _ change: @escaping () -> Void) {
         sidebarUndo.registerUndo(withTarget: self) { controller in
             guard controller.libraryUnchanged(since: after.library), controller.tabsUnchanged(since: after.tabs) else { return }
             Library.shared.restore(before.library, undoing: after.library)
@@ -99,16 +107,31 @@ extension BrowserWindowController {
                 // `change` holds the tabs it was made with: with one closed and back as another, what it did is put back.
                 guard !controller.tabManager.canRepeat(from: before.tabs, to: after.tabs) else {
                     controller.tabManager.forgetUndone(from: before.tabs, to: after.tabs)
-                    controller.pageChange(name, change)
+                    controller.pageChange(name, checkingGroupFold: checkingGroupFold, checkingNestedFold: checkingNestedFold, change)
                     return
                 }
                 Library.shared.restore(after.library, undoing: before.library)
                 controller.tabManager.redo(after.tabs, undoing: restored.tabs)
-                controller.registerPageUndo(name, before: before, after: after, change)
+                controller.registerPageUndo(name, before: before, after: after, checkingGroupFold: checkingGroupFold,
+                                            checkingNestedFold: checkingNestedFold, change)
             }
             controller.sidebarUndo.setActionName(name)
+            controller.checkFolds(restored.tabs, groups: checkingGroupFold, nested: checkingNestedFold)
         }
         sidebarUndo.setActionName(name)
+        checkFolds(after.tabs, groups: checkingGroupFold, nested: checkingNestedFold)
+    }
+
+    private func checkFolds(_ tabs: TabManager.Arrangement, groups: Bool, nested: Set<UUID>) {
+        guard groups || !nested.isEmpty else { return }
+        sidebarUndo.checkBeforeReplay { [weak self] in
+            guard let self else { return true }
+            // Stale moves go through the usual undo handler, which tells the user what changed.
+            guard tabManager.isUnchanged(since: tabs) else { return true }
+            guard !tabManager.isUnchanged(since: tabs, checkingGroupFold: groups, checkingNestedFold: nested) else { return true }
+            sayTabsChanged()
+            return false
+        }
     }
 
     private func registerPutBack(_ name: String, before: (library: Library.Snapshot, tabs: TabManager.Arrangement),
@@ -639,6 +662,63 @@ extension BrowserWindowController {
         }
     }
 
+    static var pinAndCloseGroupTitle: String {
+        String(localized: "Pin and Close Group", comment: "Item in a tab group's context menu in the sidebar. Pins the group as a folder and closes its tabs. Also the Undo action name.")
+    }
+
+    static var unpinGroupTitle: String {
+        String(localized: "Unpin Group", comment: "Item in a pinned tab's context menu in the sidebar. The tab is in a pinned group; the whole group goes back to the tabs.")
+    }
+
+    func canPinAndCloseGroup(_ id: UUID) -> Bool {
+        guard !tabManager.isPrivate, tabManager.group(id) != nil else { return false }
+        let pages = tabManager.tabs(inGroup: id)
+        return !pages.isEmpty && pages.allSatisfy { !$0.keepsToAIApps && $0.spaceID == tabManager.currentSpaceID }
+    }
+
+    /// Ask before saving anything. A different set of pages may be in this group by the time they answer.
+    func pinAndCloseGroup(_ id: UUID) {
+        guard canPinAndCloseGroup(id) else { return }
+        let pages = tabManager.tabs(inGroup: id)
+        askToLeave(pages) { [weak self] in
+            guard let self, canPinAndCloseGroup(id),
+                  tabManager.tabs(inGroup: id).elementsEqual(pages, by: { $0 === $1 }) else { return }
+            let before = (library: Library.shared.snapshot, tabs: tabManager.arrangement)
+            guard tabManager.pinGroup(id) != nil else { return }
+            let pinned = tabManager.arrangement
+            let closed = tabManager.close(pages)
+            let after = (library: Library.shared.snapshot, tabs: tabManager.arrangement)
+            // Reopen the saved pages before undoing the pin, so their history and selection come back too.
+            sidebarUndo.registerUndo(withTarget: self) { controller in
+                let manager = controller.tabManager
+                guard controller.libraryUnchanged(since: after.library), controller.tabsUnchanged(since: after.tabs) else { return }
+                guard Set(closed).isSubset(of: manager.store.closedTabs.map(\.id)) else { controller.sayTabsChanged(); return }
+                manager.together {
+                    for page in closed.reversed() { manager.reopenClosedTab(page, select: false) }
+                    Library.shared.restore(before.library, undoing: after.library)
+                    manager.restore(before.tabs, undoing: pinned)
+                }
+                controller.sidebarUndo.registerUndo(withTarget: controller) { $0.pinAndCloseGroup(id) }
+                controller.sidebarUndo.setActionName(Self.pinAndCloseGroupTitle)
+            }
+            sidebarUndo.setActionName(Self.pinAndCloseGroupTitle)
+        }
+    }
+
+    func canUnpinGroup(_ folder: BookmarkFolder) -> Bool {
+        !tabManager.isPrivate && folder.groupID != nil && !folder.bookmarkIDs.isEmpty
+            && Library.shared.spaceID(ofFolder: folder.id) == tabManager.currentSpaceID
+    }
+
+    func unpinGroup(_ folderID: UUID) {
+        guard let folder = Library.shared.folder(folderID), canUnpinGroup(folder),
+              let first = folder.bookmarkIDs.first else { return }
+        pageChange(Self.unpinGroupTitle, puttingBack: true) { [tabManager] in
+            let selected = tabManager.selectedTab?.bookmarkID.map { folder.bookmarkIDs.contains($0) } == true
+            if let tab = tabManager.unbookmark(first, toIndex: 0), !selected { tabManager.select(tab) }
+        }
+    }
+
     /// Closes several tabs; ⌘Z reopens them all, each where it was, with the tab you were on selected again. Pages with
     /// changes they may lose ask first, unless `asking` is false (they already did); Stay on one keeps them all.
     /// `leavingSpaceEmpty`: if no tabs are left, the space shows empty instead of a pinned page from earlier.
@@ -842,6 +922,10 @@ extension PageUndo {
 /// The undo manager of a window, a page's typing and a field. Undo or redo while a group is still open inside another
 /// raises in AppKit, which quit Zigzag on ⌘Z; then the step is skipped and noted instead.
 final class WindowUndoManager: UndoManager {
+    private struct ReplayCheck {
+        let allows: () -> Bool
+    }
+    private static let checkKey = UserInfoKey(rawValue: "checkBeforeReplay")
     private static var turns = 0
     private static let turnKey = UserInfoKey(rawValue: "turn")
     private static let stepKey = UserInfoKey(rawValue: "step")
@@ -867,6 +951,16 @@ final class WindowUndoManager: UndoManager {
     /// The turn the step Undo or Redo takes next was first made at, however often it was undone and redone since; 0 if none.
     func step(redo: Bool) -> Int { value(of: Self.stepKey, redo: redo) }
 
+    /// A temporarily blocked move stays on its own stack, behind any later edits.
+    func checkBeforeReplay(_ check: @escaping () -> Bool) {
+        setActionUserInfoValue(ReplayCheck(allows: check), forKey: Self.checkKey)
+    }
+
+    private func allowsReplay(redo: Bool) -> Bool {
+        let value = redo ? redoActionUserInfoValue(forKey: Self.checkKey) : undoActionUserInfoValue(forKey: Self.checkKey)
+        return (value as? ReplayCheck)?.allows() ?? true
+    }
+
     private func value(of key: UserInfoKey, redo: Bool) -> Int {
         (redo ? redoActionUserInfoValue(forKey: key) : undoActionUserInfoValue(forKey: key)) as? Int ?? 0
     }
@@ -887,6 +981,7 @@ final class WindowUndoManager: UndoManager {
 
     override func undo() {
         guard groupingLevel <= 1 else { skipped("Undo"); return }
+        guard allowsReplay(redo: false) else { return }
         replayed = step(redo: false)
         defer { replayed = nil }
         guarded("Undo") { super.undo() }
@@ -895,6 +990,7 @@ final class WindowUndoManager: UndoManager {
     override func redo() {
         guard groupingLevel == 0 || (groupingLevel == 1 && groupsByEvent) else { skipped("Redo"); return }
         if groupingLevel == 1 { endUndoGrouping() }
+        guard allowsReplay(redo: true) else { return }
         replayed = step(redo: true)
         defer { replayed = nil }
         guarded("Redo") { super.redo() }

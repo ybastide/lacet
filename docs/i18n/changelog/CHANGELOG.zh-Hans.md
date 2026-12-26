@@ -17,6 +17,10 @@ Zigzag 的每个版本，最新的在最上面。App 会显示你正在用的版
 - 有访问令牌的 GitHub 实时文件夹现在每 5 分钟更新一次。以前，所有实时文件夹都是每 30 分钟更新一次；订阅源和没有令牌的 GitHub 实时文件夹仍然如此，低电量模式下仍然全部每小时更新一次。
 - 实时文件夹中未载入的页面现在有一个按钮，可将其移出文件夹：点按页面的 × 一次可卸载页面，再点按一次可将其移除。移除的页面在文件夹下次更新时不会再回来。
 - 此分支现已更名为 Lacet，并有了自己的图标，这是 Zigzag 商标政策对分支的要求。设置和数据保存在单独的文件夹中，与 Zigzag 的分开。
+- 在边栏中，⌘-点击和 ⇧-点击现在可以同时选中分组和单个标签页。把分组拖到另一个窗口时，分组名称、标签页顺序和嵌套关系都会保留。感谢 [datarip](https://github.com/datarip)。([#1071](https://github.com/ZigaoWang/zigzag/pull/1071))
+- 在“设置 › 标签页”中打开“⌘1–⌘9 只给已打开的标签页编号”，即可跳过未打开的收藏和固定页面。([#1073](https://github.com/ZigaoWang/zigzag/issues/1073))
+- 选择“新建分屏浏览”（⌃⇧=）后，现在会立即分屏，命令栏就在新分屏里。 ([#1055](https://github.com/ZigaoWang/zigzag/issues/1055))
+- 选择“固定并关闭分组”可将分组固定为文件夹，并关闭组内的标签页。要恢复这些标签页，在文件夹菜单中选择“取消固定分组”即可。 ([#1074](https://github.com/ZigaoWang/zigzag/issues/1074))
 
 ### 修复
 - 即使你愿意允许，AI 应用也无法再上传更多含有你机密的文件：`.env` 文件、私钥、shell 历史记录、`~/.aws` 和 `~/.config` 等凭证文件夹、密码管理器的数据、“邮件”、“信息”以及其他 App 的私有数据。此前只拦下钥匙串、SSH 和 GPG 密钥、Zigzag 的数据以及其他浏览器的个人资料。当应用请求上传单个文件时，询问中现在还会显示文件的位置，而不仅是名称。
@@ -25,11 +29,19 @@ Zigzag 的每个版本，最新的在最上面。App 会显示你正在用的版
 - 即使 Mac 繁忙，1Password 这样的密码管理器现在也会提供通行密钥。以前 macOS 以最低优先级运行扩展的后台，Mac 繁忙时回应可能来得太晚，GitHub 这样的网站就可能提示仅部分支持通行密钥。
 - 在 Mac 的“键盘”设置里开启“键盘导航”后，折叠成图标的边栏现在在窗口打开时会保持折叠。以前边栏可能会自己展开，盖在页面上。
 - 关闭广告拦截后，Zigzag 不再下载广告过滤列表。此前无论是否开启都会获取并更新；现在会在你打开广告拦截时下载，并在你关闭后停止更新。
+- 用画中画播放视频时切换桌面，Zigzag 的全屏窗口不会再跟着视频一起移到新桌面。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1033](https://github.com/ZigaoWang/zigzag/issues/1033))
+- 如果视频恰好在标签页即将休眠时转到迷你播放器，标签页现在会保持唤醒，视频也会继续播放。([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- 现在可以连续点按边栏里的 ×，不用移动鼠标指针就能逐个关闭标签页。([#1063](https://github.com/ZigaoWang/zigzag/issues/1063))
 - 地址栏设为“自动隐藏”时，现在会像页面的一部分一样移动：到页面最顶部时滑入，不再突然跳出；把页面往下拉过顶部时跟着一起下移；到页面底部时内容也不再跳动。书签栏会一起滑动。 ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
 - 在分屏浏览中将地址栏设为“自动隐藏”时，另一侧加载新页面后，它的地址栏会重新出现。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 用“后退”或“前进”再次打开错误页面时，即使 WebKit 需要重新加载页面，“前进”记录也不会再消失。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - 全屏时，如果网页自己用到了 Esc，例如关闭 Reddit 的预览，不会再同时退出全屏。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1013](https://github.com/ZigaoWang/zigzag/issues/1013))
+- 在 YouTube 等内容较多的网页上，鼠标移过链接时更流畅了。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
 - 屏幕边缘的边栏不再把浏览器窗口带到你正在使用的 App 前面。只有点按、你选择的操作，或在那里关闭的网页询问是否离开时，窗口才会到前面来。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1015](https://github.com/ZigaoWang/zigzag/issues/1015))
 - 当 Mac 自己的加密 DNS（例如 iCloud 专用代理）代替你选择的安全 DNS 服务器查找地址时，“设置 › 网络”现在会说明这一点。以前即使在这种情况下，显示的也是你选择的服务器。macOS 始终优先使用自己的加密 DNS，这一点没有改变。
+- 页面对话框完全淡出后，加载卡片才会出现，不会再遮住对话框。([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 个人资料设为“直连”后，获取搜索建议等请求不再经过 Mac 的代理。如果 Zigzag 无法启动本地隧道，这些请求会失败。([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
+- 将只包含历史记录的备份恢复到已有的个人资料时，边栏不会再刷新。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 
 ## [1.1.0] - 2026-12-18
 

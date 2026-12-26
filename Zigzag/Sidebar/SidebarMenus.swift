@@ -148,7 +148,7 @@ enum SidebarMenus {
         let pins = controller.markedPinRows(items)
         let folders = controller.markedFolderRows(items)
         let picked = controller.pickedSidebarItems(with: items)
-        let count = items.count
+        let fileCount = rows.count + pins.count + folders.count
         // Folders have no tile in the favorites grid, so the item counts only the rows it can take.
         let favoritesCount = items.filter(\.canBeFavorite).count
         // A private window's tabs never join the pins and favorites every window shares.
@@ -177,11 +177,11 @@ enum SidebarMenus {
                 controller.favoriteMarked(items)
             })
         }
-        if !isPrivate {
+        if !isPrivate, fileCount > 0 {
             // A folder cannot go inside itself or a folder inside it, so neither is offered.
             let blocked = Set(folders + folders.flatMap { Library.shared.subfolderIDs(of: $0) })
-            organize += folderItems(new: String(localized: "Add \(count) to New Folder", comment: "Menu item for several picked sidebar rows"),
-                                    add: String(localized: "Add \(count) to Folder", comment: "Menu item for several picked sidebar rows"),
+            organize += folderItems(new: String(localized: "Add \(fileCount) to New Folder", comment: "Menu item for several picked sidebar rows"),
+                                    add: String(localized: "Add \(fileCount) to Folder", comment: "Menu item for several picked sidebar rows"),
                                     folders: Library.shared.folders(in: manager.currentSpaceID).filter { !blocked.contains($0.id) },
                                     new: { controller.fileMarked(items, in: nil) }, into: { controller.fileMarked(items, in: $0.id) })
         }
@@ -498,6 +498,9 @@ enum SidebarMenus {
             }
         }
         let picked = controller.pickedSidebarItems(including: .folder(folder.id))
+        if picked.count == 1, controller.canUnpinGroup(folder) {
+            open.append(Item(BrowserWindowController.unpinGroupTitle, symbol: Symbol.unpin) { controller.unpinGroup(folder.id) })
+        }
         var organize = [Item(String(localized: "New Folder Inside", comment: "Item in a folder's context menu in the sidebar."), symbol: Symbol.newFolder) { controller.newFolder(inside: folder.id) },
                         Item(LiveFolderSheet.newTitle, symbol: LiveFolderSheet.symbol) { controller.newLiveFolder(inside: folder.id) }]
         if picked.count > 1 {
@@ -570,7 +573,10 @@ enum SidebarMenus {
             organize.append(moveToSpace(from: space) { controller.moveGroupToSpace(group.id, to: $0.id) })
         }
         let edit = [Item(String(localized: "Rename", comment: "Item in a group of tabs' context menu in the sidebar."), symbol: Symbol.edit) { controller.sidebar.list.renameGroup(group.id) }]
-        let close = [Item(String(localized: "Close Group", comment: "Item in a group of tabs' context menu in the sidebar: closes all its tabs, with Undo."), symbol: Symbol.close) { controller.closeGroupWithUndo(group.id) }]
+        var close = [Item(String(localized: "Close Group", comment: "Item in a group of tabs' context menu in the sidebar: closes all its tabs, with Undo."), symbol: Symbol.close) { controller.closeGroupWithUndo(group.id) }]
+        if controller.canPinAndCloseGroup(group.id) {
+            close.insert(Item(BrowserWindowController.pinAndCloseGroupTitle, symbol: Symbol.pin) { controller.pinAndCloseGroup(group.id) }, at: 0)
+        }
         return menu([view, organize, edit, close])
     }
 
@@ -1008,18 +1014,31 @@ extension BrowserWindowController {
     /// the list on show, so a toast says where they went, with Undo, as moving one tab does.
     func moveMarked(_ items: [SidebarItem], to spaceID: UUID) {
         guard let name = Library.shared.space(spaceID)?.name else { return }
-        let tabs = markedTabRows(items)
         let pins = markedPinRows(items)
-        let open = markedTabs(items) + tabManager.loadedKept(markedPinPages(pins))
-        confirmProfileCrossing(open, to: spaceID) { [weak self] in self?.moveMarkedNow(items, tabs: tabs, pins: pins, to: spaceID, name: name) }
+        let groups = items.flatMap { item -> [Tab] in
+            guard case .tabGroup(let id) = item else { return [] }
+            return groupOpenPages(id, from: self)
+        }
+        let open = markedTabs(items) + groups + tabManager.loadedKept(markedPinPages(pins))
+        confirmProfileCrossing(open, to: spaceID) { [weak self] in self?.moveMarkedNow(items, pins: pins, to: spaceID, name: name) }
     }
 
-    private func moveMarkedNow(_ items: [SidebarItem], tabs: [Tab], pins: [UUID], to spaceID: UUID, name: String) {
-        pageChange(String(localized: "Move to Space", comment: "Undo action name, shown in Edit › Undo.")) { [tabManager] in
+    private func moveMarkedNow(_ items: [SidebarItem], pins: [UUID], to spaceID: UUID, name: String) {
+        let movesGroup = items.contains { if case .tabGroup = $0 { true } else { false } }
+        pageChange(String(localized: "Move to Space", comment: "Undo action name, shown in Edit › Undo."),
+                   checkingGroupFold: movesGroup) { [tabManager] in
             // The library's change inside, so the pinned pages have gone too when the next tab is chosen.
             tabManager.leaveTogether {
                 Library.shared.together {
-                    for tab in tabs.reversed() { tabManager.moveTabToSpace(tab, spaceID: spaceID, at: 0) }
+                    for item in items.reversed() {
+                        switch item {
+                        case .tab(let id):
+                            if let tab = tabManager.tab(with: id) { tabManager.moveTabToSpace(tab, spaceID: spaceID, at: 0) }
+                        case .tabGroup(let id):
+                            tabManager.moveGroup(id, to: 0, in: spaceID)
+                        default: break
+                        }
+                    }
                     var at = 0
                     for id in pins {
                         Library.shared.moveBookmark(id, to: at, in: spaceID)

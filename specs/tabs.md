@@ -29,6 +29,8 @@
 - ⌘W on a favorite that's open in another space too → you stay in the space you're in.
   Test: TabCloseSelectionTests.aFavoriteUsedInTwoSpacesClosesInTheSpaceYouAreIn
   Test: TabCloseSelectionTests.undoLeavesTheFavoriteYouAreOnInTheSpace
+- Click × several times without moving the pointer → each click closes the tab now in that spot, even while the rows are sliding up.
+  Test: EverydayFlowsTests.successiveCloseClicksReachTheNextRowWithoutMovingThePointer
 - Double-click the × of the last tab in the list → only that tab closes: no new tab opens and the window isn't zoomed.
   Test: EverydayFlowsTests.aDoubleClickOnTheLastTabsCloseButtonOnlyClosesIt
 - ⌘W on the last tab of a space → the space's most recent page, else the space shows empty.
@@ -647,8 +649,12 @@
   Test: TabNavigationTests.controlTabInThisSpaceSkipsOtherSpaces
   Test: TabNavigationTests.controlTabInThisSpaceWithOneTabDoesNothing
   Test: TabNavigationTests.theSettingOffersRecentTabsInThisSpace
-- ⌘1–⌘8 → that row of the sidebar; ⌘9, or a number past the end → the last row.
+- ⌘1–⌘8 → that place in the sidebar, counting favorites, pinned tiles and page rows in order. ⌘9 or a number past the end → the last place.
   Test: NumberHintsTests.numbersGoToTheirPlaceAndNineToTheLast
+- “⌘1–⌘9 count only open tabs” is off by default. Turn it on → the keys and the numbers shown while holding ⌘ skip unopened favorites and pins. Sleeping tabs still count. A split counts once and opens no closed partner. With no open page the keys do nothing. The tab overview still counts its own cards.
+  Test: NumberHintsTests.numbersOpenSavedPagesByDefaultAndCanSkipThemAll
+  Test: NumberHintsTests.openNumbersMatchTheTilesAndRowsWithoutOpeningSplitPartners
+  Test: NumberHintsTests.openNumbersCountATileAndTheTabBesideItOnce
 
 ## Nesting
 - Drag a tab and move the pointer a full step right → the line sets in a level and the drop puts it under the row above, as that tab's last, even one with nothing under it yet; never deeper than two levels, and never under or as a split.
@@ -799,6 +805,8 @@
 - Back or Forward to an error page → the error page as before, on its card, in the space's colors as they are now, and no visit in History.
   Test: PageSurfaceTests.anErrorPageComeBackToIsAnErrorPage
   Test: PageSurfaceTests.anErrorPageSwipedBackToIsAnErrorPage
+- Back or Forward to an uncached page that fails again → the error takes the same place between its neighbors. Try Again still targets the failed address. If WebKit can’t identify the replacement document or scripts are blocked for the site, use the usual error load so its controls work.
+  Test: PageSurfaceTests.anUncachedErrorKeepsBothHistoryNeighbors
 - A site's page that comes just as an error page was on its way, or the other way round → each is what it is, whatever the timing or the address.
   Test: PageSurfaceTests.whicheverPageComesIsWhatItIs
   Test: PageSurfaceTests.aSitesPageNeverGetsAnErrorPagesScripts
@@ -842,6 +850,8 @@
   Test: TabSleepTests.aBusyTabKeptAwakeIsOnlyPointedOut
 - A tab out of sight that shares its process with a page you can see in a Zigzag Mini or an installed app's window → not blamed for that page's work, nor put to sleep for it.
   Test: TabSleepTests.workYouCanSeeIsNobodysFault
+- A video moves into the mini player while its tab is preparing to sleep → the same page keeps playing. Once the player closes, the tab can sleep again.
+  Test: UnloadedTabTests.aVideoMovedToTheMiniPlayerAsItsTabSleepsKeepsItsPage
 - Suspend Page on one that stays awake → a toast says what for: a call, your screen, Picture in Picture, the mini player when its video is there, sound, text you typed or a file you picked. One you just paused sleeps.
   Test: UnloadedTabTests.aPageInTheMiniPlayerStaysAwakeAndSaysWhy
   Test: UnloadedTabTests.aPageKeptForItsSoundIsntCalledTheMiniPlayers
@@ -1322,6 +1332,19 @@
   Test: OwnWindowTabsTests.onlyAWindowInViewTakesADrop
 - Drag a pinned page or a favorite, by its row or tile, out of every window → it opens in a new browser window there as a click opens it, a split or tile group side by side; its open pages go along, and it stays kept where it is. One ⌘Z in that window gives those pages back and closes what it opened.
   Test: ItemConsistencyTests.everyActionComesOutTheSame
+- Drag a tab or pinned page from another window onto a group row → the row lights up and the line hides. The page joins the group at the end. At the gap above the first tab of an open group, it goes in first. Several picked pages keep their order.
+  Test: CrossWindowGroupJoiningTests.aTabFromAnotherWindowLightsTheGroupRowItWillJoin
+  Test: CrossWindowGroupJoiningTests.aPinnedPageFromAnotherWindowLightsTheGroupRowItWillJoin
+  Test: CrossWindowGroupJoiningTests.aPinnedPageAboveAnOpenGroupsFirstTabLandsFirst
+  Test: TabGroupDragWindowTests.aPinnedPageAboveAnOpenGroupsFirstTabInItsOwnWindowLandsFirst
+  Test: CrossWindowGroupJoiningTests.aTabFromAnotherWindowBelowAnOpenGroupRowJoinsIt
+- Drag a tab, nested run, or pinned page from another window to the gap below an open group's last tab → at the group's tab indent it joins the group at the end. At the top-level indent it lands after the group.
+  Test: CrossWindowNestedSeamTests.aCrossWindowRowBelowAnOpenGroupsLastTabUsesThePointerIndent
+  Test: CrossWindowGroupJoiningTests.aPinnedPageBelowAnOpenGroupsLastTabUsesThePointerIndent
+- Drag a tab from another window just below a group's last nested tab, at that nested tab's indent → it becomes the last child of the same parent and stays in the group.
+  Test: CrossWindowNestedSeamTests.anIncomingTabAtTheLastChildsIndentJoinsItsParentInsideTheGroup
+- Drag a pinned page from another window one step deeper than a group member just above the gap → the page becomes a tab under that member. Undo restores the pin to its original position.
+  Test: CrossWindowGroupJoiningTests.aPinnedPageFromAnotherWindowNestsUnderAGroupMemberAndUndoes
 
 ## Touch
 - Touch and hold a row → its menu opens where the finger is, the same one a right-click opens.

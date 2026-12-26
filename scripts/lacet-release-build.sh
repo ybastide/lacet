@@ -29,7 +29,7 @@ cat >| build/ExportOptions.plist <<PLIST
 </dict></plist>
 PLIST
 
-xcodegen generate
+scripts/generate.sh
 xcodebuild -project Zigzag.xcodeproj -scheme Zigzag -configuration Release -derivedDataPath build/arc \
   -archivePath build/Lacet.xcarchive -allowProvisioningUpdates archive >| build/archive.log 2>&1 \
   || { grep -E 'error: |ARCHIVE FAILED' build/archive.log >&2; exit 1; }

@@ -14,6 +14,10 @@
 - 有存取權杖的 GitHub 即時資料夾現在每 5 分鐘更新一次。以前，所有即時資料夾都是每 30 分鐘更新一次；訂閱來源和沒有權杖的 GitHub 即時資料夾仍然如此，低耗電模式下仍然全部每小時更新一次。
 - 即時資料夾中未載入的網頁現在有一個按鈕，可將其移出資料夾：按一下網頁的 × 可卸載網頁，再按一下可將其移除。移除的網頁在資料夾下次更新時不會再回來。
 - 此分支現已更名為 Lacet，並有了自己的圖像，這是 Zigzag 商標政策對分支的要求。設定和資料儲存在獨立的檔案夾中，與 Zigzag 的分開。
+- 在側邊欄中，⌘-點擊和 ⇧-點擊現在可以同時選取分頁群組和個別分頁。將群組拖曳到另一個視窗時，群組名稱、分頁順序和巢狀結構都會保留。感謝 [datarip](https://github.com/datarip)。([#1071](https://github.com/ZigaoWang/zigzag/pull/1071))
+- 在「設定 › 分頁」中開啟「⌘1–⌘9 只為已開啟的分頁編號」，即可略過尚未開啟的收藏和已釘選的網頁。([#1073](https://github.com/ZigaoWang/zigzag/issues/1073))
+- 選擇「新增分割顯示」（⌃⇧=）後，現在會立即分割畫面，命令列就會出現在新的區域中。 ([#1055](https://github.com/ZigaoWang/zigzag/issues/1055))
+- 選擇「固定並關閉群組」可將分頁群組固定為資料夾，並關閉群組中的分頁。若要還原這些分頁，請在資料夾選單中選擇「取消固定群組」。 ([#1074](https://github.com/ZigaoWang/zigzag/issues/1074))
 
 ### 修正
 - 即使你願意允許，AI App 也無法再上傳更多含有你機密的檔案：`.env` 檔案、私密金鑰、shell 記錄、`~/.aws` 和 `~/.config` 等憑證檔案夾、密碼管理程式的資料、「郵件」、「訊息」以及其他 App 的私人資料。先前只擋下鑰匙圈、SSH 和 GPG 金鑰、Zigzag 的資料以及其他瀏覽器的個人檔案。當 App 要求上傳單一檔案時，詢問中現在還會顯示檔案的位置，而不只是名稱。
@@ -22,11 +26,19 @@
 - 即使 Mac 忙碌，1Password 這樣的密碼管理器現在也會提供通行密鑰。以前 macOS 以最低優先順序執行延伸功能的背景部分，Mac 忙碌時回應可能來得太晚，GitHub 這樣的網站就可能提示僅部分支援通行密鑰。
 - 在 Mac 的「鍵盤」設定裡開啟「鍵盤導覽」後，摺疊成圖示的側邊欄現在在視窗打開時會保持摺疊。以前側邊欄可能會自己展開，蓋在網頁上。
 - 關閉廣告阻擋後，Zigzag 不再下載廣告過濾列表。先前無論是否開啟都會取得並更新；現在會在你開啟廣告阻擋時下載，並在你關閉後停止更新。
+- 用子母畫面播放影片時切換桌面，Zigzag 的全螢幕視窗不會再跟著影片一起移到新桌面。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1033](https://github.com/ZigaoWang/zigzag/issues/1033))
+- 如果影片剛好在分頁即將休眠時移到迷你播放器，分頁現在會保持喚醒，影片也會繼續播放。([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- 現在可以連按側邊欄裡的 ×，不用移動游標就能逐一關閉分頁。([#1063](https://github.com/ZigaoWang/zigzag/issues/1063))
 - 網址列設為「自動隱藏」時，現在會像頁面的一部分一樣移動：到頁面最頂端時滑入，不再突然跳出；把頁面往下拉過頂端時跟著一起下移；到頁面底部時內容也不再跳動。書籤列會一起滑動。 ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
 - 在分割顯示中將網址列設為「自動隱藏」時，另一側載入新頁面後，它的網址列會重新出現。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 用「上一頁」或「下一頁」再次開啟錯誤頁面時，即使 WebKit 需要重新載入頁面，「下一頁」的紀錄也不會再消失。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - 全螢幕時，如果網頁自己用到了 Esc，例如關閉 Reddit 的預覽，不會再同時退出全螢幕。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1013](https://github.com/ZigaoWang/zigzag/issues/1013))
+- 在 YouTube 等內容較多的網頁上，游標移過連結時更順暢了。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
 - 螢幕邊緣的側邊欄不再把瀏覽器視窗帶到你正在使用的 App 前面。只有點按、你選擇的操作，或在那裡關閉的網頁詢問是否離開時，視窗才會到前面來。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1015](https://github.com/ZigaoWang/zigzag/issues/1015))
 - 當 Mac 自己的加密 DNS（例如 iCloud 私密轉送）代替你選擇的安全 DNS 伺服器查詢位址時，「設定 › 網路」現在會說明這一點。以前即使在這種情況下，顯示的也是你選擇的伺服器。macOS 一律優先使用自己的加密 DNS，這一點沒有改變。
+- 網頁對話框完全淡出後，載入卡片才會出現，不再遮住對話框。([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 個人資料設為「直接連線」後，取得搜尋建議等要求不再經過 Mac 的代理。如果 Zigzag 無法啟動本機通道，這些要求會失敗。([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
+- 將只包含瀏覽記錄的備份還原到現有的個人資料時，側邊欄不會再重新整理。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 
 ## [1.1.0] - 2026-12-18
 

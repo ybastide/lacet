@@ -195,15 +195,14 @@ Zigzag состоит примерно из 170 000 строк на Swift 6 и A
 brew install xcodegen
 git clone https://github.com/ZigaoWang/zigzag.git
 cd zigzag
-xcodegen generate
+scripts/generate.sh
 open Zigzag.xcodeproj
 ```
 
 Запустите схему **Zigzag**. Отладочные сборки работают как отдельное приложение, «Zigzag Dev», со своими данными, поэтому они никогда
 не затрагивают ваш повседневный Zigzag.
 
-Подпись настроена для моей команды. Чтобы собрать на своём Mac, измените две вещи в `project.yml` и снова выполните
-`xcodegen generate`:
+Для сборки Debug скопируйте `Config/Local.example.xcconfig` в `Config/Local.xcconfig` и отредактируйте копию.
 
 - `DEVELOPMENT_TEAM`: идентификатор вашей собственной команды (его показывает Xcode › Settings › Accounts).
 - `PRODUCT_BUNDLE_IDENTIFIER` для Debug: свой собственный, например `com.yourname.zigzag.dev`, так как

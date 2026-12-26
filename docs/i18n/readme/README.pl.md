@@ -162,13 +162,13 @@ Wymagania: macOS 15.4 lub nowszy, Xcode 27 lub nowszy i [XcodeGen](https://githu
 brew install xcodegen
 git clone https://github.com/ZigaoWang/zigzag.git
 cd zigzag
-xcodegen generate
+scripts/generate.sh
 open Zigzag.xcodeproj
 ```
 
 Uruchom schemat **Zigzag**. Kompilacje Debug działają jako osobna aplikacja, „Zigzag Dev”, z własnymi danymi, więc nigdy nie dotykają twojego codziennego Zigzag.
 
-Podpisywanie jest ustawione dla mojego zespołu. Aby skompilować na swoim Macu, zmień dwie rzeczy w `project.yml` i ponownie uruchom `xcodegen generate`:
+Aby zbudować wersję Debug, skopiuj `Config/Local.example.xcconfig` do `Config/Local.xcconfig` i edytuj kopię.
 
 - `DEVELOPMENT_TEAM`: identyfikator twojego zespołu (pokazuje go Xcode › Settings › Accounts).
 - `PRODUCT_BUNDLE_IDENTIFIER` w Debug: własny, na przykład `com.yourname.zigzag.dev`, ponieważ `wang.zigao.zigzag.dev` jest zarejestrowany na mój zespół.
