@@ -4,11 +4,11 @@
 
 ## This fork (Lacet)
 
-This is `ybastide/zigzag`, a personal fork of `ZigaoWang/zigzag`. Where this section and upstream's documents
+This is `ybastide/lacet`, a personal fork of `ZigaoWang/zigzag`. Where this section and upstream's documents
 disagree, this section is right.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the build, the tests, the code style and the commit format, and they apply here
-too. Branches and pull requests go to `ybastide/zigzag`, never upstream.
+too. Branches and pull requests go to `ybastide/lacet`, never upstream.
 
 Worktrees go in `../zigzag-wt/<name>`, beside the main checkout, not in `.claude/worktrees/`, which isn't ignored here:
 `git worktree add -b <branch> ../zigzag-wt/<name> origin/main`.
