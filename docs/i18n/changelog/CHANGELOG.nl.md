@@ -21,6 +21,7 @@ Dit zijn de release notes van Zigzag in het Nederlands, vertaald uit CHANGELOG.m
 - In Split View met de adresbalk op Automatisch verbergen heeft een pagina die in het andere deel laadt haar balk weer terug. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - In volledig scherm sluit Esc dat de pagina zelf gebruikt, zoals om een voorvertoning op Reddit te sluiten, niet meer ook het volledige scherm af. Met dank aan [Lakeland97](https://github.com/Lakeland97). ([#1013](https://github.com/ZigaoWang/zigzag/issues/1013))
 - De navigatiekolom vanaf de schermrand haalt het browservenster niet meer voor de app waarin je bezig bent. Dat gebeurt alleen nog bij een klik, bij iets wat je kiest, of als een pagina die je daar sluit vraagt of je haar wilt verlaten. Met dank aan [Lakeland97](https://github.com/Lakeland97). ([#1015](https://github.com/ZigaoWang/zigzag/issues/1015))
+- Instellingen › Netwerk laat nu zien wanneer de eigen versleutelde DNS van je Mac, zoals Privédoorgifte in iCloud, de adressen opzoekt in plaats van de beveiligde DNS-server die je hebt gekozen. Eerder stond daar ook dan de gekozen server. macOS geeft zijn eigen versleutelde DNS altijd voorrang, en dat is niet veranderd.
 
 ## [1.1.0] - 2026-12-18
 

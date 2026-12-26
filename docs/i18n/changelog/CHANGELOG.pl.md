@@ -21,6 +21,7 @@ To informacje o wersjach Zigzag po polsku, przetłumaczone z CHANGELOG.md. Aplik
 - W Split View z paskiem adresu ustawionym na Ukrywaj automatycznie strona wczytana w drugim panelu znów ma swój pasek. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - Na pełnym ekranie Esc użyty przez samą stronę, na przykład do zamknięcia podglądu na Reddicie, nie wyłącza już pełnego ekranu. Podziękowania dla [Lakeland97](https://github.com/Lakeland97). ([#1013](https://github.com/ZigaoWang/zigzag/issues/1013))
 - Pasek boczny z krawędzi ekranu nie wysuwa już okna przeglądarki przed aplikację, z której korzystasz. Robi to tylko kliknięcie, wybrana przez ciebie czynność albo zamykana tam strona, która pyta, czy ją opuścić. Podziękowania dla [Lakeland97](https://github.com/Lakeland97). ([#1015](https://github.com/ZigaoWang/zigzag/issues/1015))
+- Ustawienia › Sieć informują teraz, gdy adresy wyszukuje własny szyfrowany DNS Twojego Maca, na przykład Przekazywanie prywatne iCloud, a nie wybrany serwer bezpiecznego DNS. Wcześniej także wtedy widniał tam wybrany serwer. macOS zawsze daje pierwszeństwo własnemu szyfrowanemu DNS i to się nie zmieniło.
 
 ## [1.1.0] - 2026-12-18
 

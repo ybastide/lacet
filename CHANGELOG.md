@@ -22,6 +22,7 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - In Split View with the address bar on Autohide, a page that loads in the pane you aren't in has its bar back. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - In full screen, Esc that a page uses for itself, like closing a preview on Reddit, no longer also leaves full screen. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1013](https://github.com/ZigaoWang/zigzag/issues/1013))
 - The sidebar from the screen edge no longer brings the browser window forward over the app you're in. Only a click or something you choose does, or a page you close there that asks “Leave this page?”. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1015](https://github.com/ZigaoWang/zigzag/issues/1015))
+- Settings › Network now says when your Mac's own encrypted DNS, like iCloud Private Relay, looks up addresses instead of the Secure DNS server you chose. Before, it named the server you chose even then. macOS always puts its own encrypted DNS first, and that hasn't changed.
 
 ## [1.1.0] - 2026-12-18
 

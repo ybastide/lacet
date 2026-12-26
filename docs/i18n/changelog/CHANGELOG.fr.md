@@ -21,6 +21,7 @@ Voici les notes de version de Zigzag en français, traduites de CHANGELOG.md. L�
 - Dans Split View avec la barre d’adresse sur Masquage automatique, une page qui se charge dans l’autre volet retrouve sa barre. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - En plein écran, Échap utilisé par la page elle-même, par exemple pour fermer un aperçu sur Reddit, ne quitte plus aussi le plein écran. Merci à [Lakeland97](https://github.com/Lakeland97). ([#1013](https://github.com/ZigaoWang/zigzag/issues/1013))
 - La barre latérale du bord de l’écran ne fait plus passer la fenêtre du navigateur devant l’app que vous utilisez. Seuls un clic, une action choisie ou une page fermée depuis là qui demande si vous voulez la quitter le font. Merci à [Lakeland97](https://github.com/Lakeland97). ([#1015](https://github.com/ZigaoWang/zigzag/issues/1015))
+- Réglages › Réseau indique maintenant quand le DNS chiffré de votre Mac, comme le Relais privé iCloud, recherche les adresses à la place du serveur DNS sécurisé que vous avez choisi. Auparavant, le serveur choisi était affiché même dans ce cas. macOS donne toujours la priorité à son propre DNS chiffré, et cela n’a pas changé.
 
 ## [1.1.0] - 2026-12-18
 

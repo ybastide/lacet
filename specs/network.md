@@ -72,7 +72,7 @@
 ## Secure DNS
 - A profile's Secure DNS in Settings › Network → Off unless you change it, so everything above holds as it is: pages and Zigzag's own fetches look names up by the Mac's settings.
   Test: ProfileProxyTests.offLeavesPagesAsTheyWere
-- Cloudflare, Google, Quad9 or Custom, with Proxy on Direct, or on System with no proxy in the Mac's settings → pages go through Zigzag's direct tunnel, which looks each name up only through that DNS over HTTPS server, encrypted. A name it can't look up fails the page; it never falls back to plain DNS. This Mac's own names, .local names and addresses aren't sent to it.
+- Cloudflare, Google, Quad9 or Custom, with Proxy on Direct, or on System with no proxy in the Mac's settings → pages go through Zigzag's direct tunnel, which looks each name up only through that DNS over HTTPS server, encrypted. A name it can't look up fails the page; it never falls back to plain DNS. This Mac's own names, .local names and addresses aren't sent to it. The Mac's own encrypted DNS comes first, below.
   Test: ProfileProxyTests.secureDNSAsksOnlyItsResolverAndFailsClosed
   Test: ProfileProxyTests.secureDNSCarriesThePagesOnSystemAndDirect
 - The Secure DNS server can't be reached or won't answer → a name still being looked up after a moment fails within a few seconds, not at the 30 second timeout, and never by plain DNS. The server is checked once for all of a page's connections, so they fail together, and WebKit's tries again at the same site fail at once. A lookup the server is answering, and a site that's slow to connect once its name is known, keep the normal timeout.
@@ -80,7 +80,10 @@
   Test: ProfileProxyTests.aResolverThatCanBeReachedKeepsTheNormalTimeout
 - A page that fails that way → its error page says the profile's Secure DNS server can't be reached and points to Settings › Network, naming it: Cloudflare, Google, Quad9, or a custom server's host alone, never its whole address. Help › Report a Problem doesn't name it.
   Test: ProxyFailureTests.anUnreachableSecureDNSServerIsNamed
-- The Mac's own encrypted DNS (a DNS profile, or iCloud Private Relay) → used in place of the server chosen, as macOS gives it precedence.
+- The Mac's own encrypted DNS (a DNS profile, or iCloud Private Relay) → used in place of the server chosen, as macOS gives it precedence, and Settings › Network says so. Zigzag finds out by looking up a random name under example.com that only that DNS could answer: when Secure DNS comes on, the network changes, Settings › Network opens or Zigzag becomes the app in front with it open. With Secure DNS off, or a proxy looking names up, it asks nothing.
+  Test: ProfileProxyTests.theMacsOwnEncryptedDNSIsSaid
+  Test: ProfileProxyTests.theMacsOwnEncryptedDNSIsFound
+  Test: ProfileProxyTests.secureDNSComingOnAsksWhoseDNSAnswers
 - Custom → takes an https address with a host; one Zigzag can't use is marked and not kept, and until there's one, Secure DNS is off.
   Test: ProfileProxyTests.customAddressesAreChecked
   Test: SettingsPageTests.theNetworkPaneShowsSecureDNS
@@ -96,7 +99,7 @@
 - Fetches that aren't any profile's (the update feed, ad-filter and scriptlet lists, the icons shown while setting up), download rules' services and devices on the local network → by the Mac's settings.
 - The setting → kept on this Mac and in use from launch, before any page loads.
   Test: ProfileProxyTests.theSecureDNSSettingSurvivesARelaunch
-- Help › Report a Problem → says the Secure DNS mode of the first profile, and of any other profile where it isn't off, and when a proxy keeps it from applying; never a custom address or a profile's name.
+- Help › Report a Problem → says the Secure DNS mode of the first profile, and of any other profile where it isn't off, and when a proxy or the Mac's own encrypted DNS keeps it from applying; never a custom address or a profile's name.
   Test: ProfileProxyTests.theReportSaysTheSecureDNSModeNeverTheAddress
 - Known gaps → WebRTC looks up its STUN and TURN servers outside any proxy, by the Mac's DNS. DNS prefetching for a page's links may still use the Mac's DNS on some macOS versions. There's no HTTP/3 while pages go through the tunnel, as with any proxy.
 

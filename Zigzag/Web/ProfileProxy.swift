@@ -280,6 +280,7 @@ enum ProfileProxy {
             forPrivate = manual ?? (resolver == nil ? nil : made)
         }
         entry.resolver = resolver
+        if resolver != nil { MacEncryptedDNS.refresh() }
         // Zigzag's own fetches for the profile take the same way: the extension's proxy, Secure DNS or Manual.
         if !entry.isPrivate {
             SecureDNSRoutes.setExtension(entry.fromExtension.map { ("extension \(entry.extensionKey)", $0) }, for: entry.profile)
@@ -426,6 +427,8 @@ enum ProfileProxy {
         /// Custom, with no address yet.
         case noAddress
         case inUse
+        /// The Mac's own encrypted DNS answers in the server's place.
+        case macDNS
         case macProxy
         case manualProxy
         case extensionProxy(String)
@@ -438,7 +441,8 @@ enum ProfileProxy {
         if let name = controllingExtension(of: profile) { return .extensionProxy(name) }
         let setting = ProxySettings.setting(for: profile)
         if setting.mode == .manual, setting.server != nil { return .manualProxy }
-        return secureDNSResolver(for: profile, setting: setting) == nil ? .macProxy : .inUse
+        guard secureDNSResolver(for: profile, setting: setting) != nil else { return .macProxy }
+        return MacEncryptedDNS.answers ? .macDNS : .inUse
     }
 
     /// The Mac's proxy settings changed: profiles on System with Secure DNS on check whether it still applies.
@@ -455,6 +459,7 @@ enum ProfileProxy {
             case .off: "off"
             case .noAddress: "custom, no address yet (off)"
             case .inUse: mode
+            case .macDNS: "\(mode), not in use: the Mac's own encrypted DNS"
             case .macProxy: "\(mode), not in use: the Mac's proxy"
             case .manualProxy: "\(mode), not in use: the manual proxy"
             case .extensionProxy: "\(mode), not in use: an extension's proxy"

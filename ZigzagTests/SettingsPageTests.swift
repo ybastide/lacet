@@ -512,9 +512,13 @@ struct SettingsPageTests {
         let suite = "SettingsPageTests-\(UUID().uuidString)"
         let saved = ProxySettings.defaults
         let savedMac = ProfileProxy.systemProxySettings
+        let savedDNS = (MacEncryptedDNS.check, MacEncryptedDNS.answers)
         ProxySettings.defaults = try #require(UserDefaults(suiteName: suite))
         ProfileProxy.systemProxySettings = { [:] }
+        MacEncryptedDNS.check = { false }
+        MacEncryptedDNS.answers = false
         defer {
+            (MacEncryptedDNS.check, MacEncryptedDNS.answers) = savedDNS
             ProxySettings.setSecureDNS(SecureDNSSetting(), for: Profile.defaultID)
             ProxySettings.set(ProxySetting(), for: Profile.defaultID)
             ProxySettings.defaults.removeScratchSuite(suite)

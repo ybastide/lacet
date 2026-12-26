@@ -26,6 +26,7 @@
 - 在分割顯示中將網址列設為「自動隱藏」時，另一側載入新頁面後，它的網址列會重新出現。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - 全螢幕時，如果網頁自己用到了 Esc，例如關閉 Reddit 的預覽，不會再同時退出全螢幕。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1013](https://github.com/ZigaoWang/zigzag/issues/1013))
 - 螢幕邊緣的側邊欄不再把瀏覽器視窗帶到你正在使用的 App 前面。只有點按、你選擇的操作，或在那裡關閉的網頁詢問是否離開時，視窗才會到前面來。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1015](https://github.com/ZigaoWang/zigzag/issues/1015))
+- 當 Mac 自己的加密 DNS（例如 iCloud 私密轉送）代替你選擇的安全 DNS 伺服器查詢位址時，「設定 › 網路」現在會說明這一點。以前即使在這種情況下，顯示的也是你選擇的伺服器。macOS 一律優先使用自己的加密 DNS，這一點沒有改變。
 
 ## [1.1.0] - 2026-12-18
 
