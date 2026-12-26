@@ -586,6 +586,15 @@ struct ProfileProxyTests {
         #expect(store.proxyConfigurations.isEmpty)
     }
 
+    @Test func aMissingTunnelNeverSelectsTheSystemRoute() throws {
+        for resolver in [nil, SecureDNSResolver.cloudflare] {
+            let route = ProfileProxy.tunneled(nil, resolver: resolver)
+            #expect(route.key != "system")
+            let proxy = try #require(route.configurations.first)
+            #expect(!proxy.allowFailover)
+        }
+    }
+
     @Test func directSetsNoProxyAndIgnoresTheMacs() async throws {
         let mac = try await LocalProxy()
         defer { mac.stop() }
@@ -874,6 +883,49 @@ struct ProfileProxyTests {
         let before = http.requests.count
         _ = await SiteSearchLearning.fetch(URL(string: "https://ext-off.zigzag-test.invalid/opensearch.xml")!, profile: work.profile.id)
         #expect(http.requests.count == before)
+    }
+
+    @Test func directAlsoAppliesToFetchesWithoutAPage() throws {
+        let scratch = Scratch()
+        let profile = UUID()
+        defer { scratch.done(profile) }
+        let store = WKWebsiteDataStore.nonPersistent()
+        ProfileProxy.follow(store, profile: profile)
+        ProxySettings.set(ProxySetting(mode: .direct), for: profile)
+        let direct = store.proxyConfigurations.map(\.debugDescription)
+        try #require(!direct.isEmpty)
+        let fetcher = SuggestionFetcher()
+        fetcher.profile = profile
+        #expect(fetcher.debugSessionProxies.map(\.debugDescription) == direct)
+        let route = ProfileProxy.pageFetchRoute(profile: profile)
+        #expect(route.proxies.map(\.debugDescription) == direct)
+        #expect(!route.secureDNS)
+        fetcher.isPrivate = true
+        #expect(fetcher.debugSessionProxies.map(\.debugDescription) == direct)
+        ProxySettings.set(ProxySetting(), for: profile)
+        #expect(fetcher.debugSessionProxies.isEmpty)
+        #expect(SecureDNSRoutes.fetchRoute(for: profile) == nil)
+    }
+
+    @Test func privateSuggestionsStayDirectWhenAnExtensionControlsOtherWindows() async throws {
+        let scratch = Scratch()
+        let work = try await Workspace()
+        defer { work.cleanUp(); scratch.done(work.profile.id) }
+        let id = work.profile.id
+        ProxySettings.set(ProxySetting(mode: .direct), for: id)
+        let direct = work.profile.store.proxyConfigurations.map(\.debugDescription)
+        try #require(!direct.isEmpty)
+        try await work.set(port: 7890)
+        let normal = work.profile.store.proxyConfigurations.map(\.debugDescription)
+        #expect(normal != direct)
+        let fetcher = SuggestionFetcher()
+        fetcher.profile = id
+        #expect(fetcher.debugSessionProxies.map(\.debugDescription) == normal)
+        fetcher.isPrivate = true
+        #expect(fetcher.debugSessionProxies.map(\.debugDescription) == direct)
+        work.profile.installs.setEnabled(work.id, false)
+        fetcher.isPrivate = false
+        #expect(fetcher.debugSessionProxies.map(\.debugDescription) == direct)
     }
 
     @Test func aProfilesOwnFetchesTakeItsManualProxy() async throws {

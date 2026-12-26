@@ -205,15 +205,14 @@ Requirements: macOS 15.4 or later, Xcode 27 or later with the macOS 27 SDK, and 
 brew install xcodegen
 git clone https://github.com/ZigaoWang/zigzag.git
 cd zigzag
-xcodegen generate
+scripts/generate.sh
 open Zigzag.xcodeproj
 ```
 
 Run the **Zigzag** scheme. Debug builds run as a separate app, "Zigzag Dev", with their own data, so they never
 touch your everyday Zigzag.
 
-Signing is set up for my team. To build on your Mac, change two things in `project.yml` and run
-`xcodegen generate` again:
+For a local Debug build, copy `Config/Local.example.xcconfig` to `Config/Local.xcconfig` and edit the copy.
 
 - `DEVELOPMENT_TEAM`: your own team ID (Xcode › Settings › Accounts shows it).
 - The Debug `PRODUCT_BUNDLE_IDENTIFIER`: one of your own, such as `com.yourname.zigzag.dev`, since

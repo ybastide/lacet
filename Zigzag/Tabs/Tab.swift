@@ -1026,13 +1026,20 @@ final class Tab: NSObject {
         return nil
     }
 
+    /// Playback or a call can start while the page answers or its snapshot is taken. Check again just before
+    /// releasing it. Suspend Page can still put a paused tab kept only for its sound to sleep.
+    private func canSuspend(chosen: Bool, refused: ((StaysAwake) -> Void)?) -> Bool {
+        guard chosen else { return !isPlayingAudio && !isInUse }
+        guard let why = staysAwake else { return true }
+        refused?(why)
+        return false
+    }
+
     /// Releases the web view but keeps everything needed to bring it back. Not while something you typed is in it.
     /// `because`: why, for Help › Report a Problem. `chosen`: you asked (Suspend Page): a page still loading sleeps
     /// too, and `refused` hears what kept it awake.
     func suspend(because reason: String? = nil, chosen: Bool = false, refused: ((StaysAwake) -> Void)? = nil) {
-        guard let webView else { return }
-        if chosen, let why = staysAwake { refused?(why); return }
-        guard chosen || (!isPlayingAudio && !isInMiniPlayer) else { return }
+        guard let webView, canSuspend(chosen: chosen, refused: refused) else { return }
         sleepTicket += 1
         let ticket = sleepTicket
         readPageState(includingSession: true) { [weak self] state in
@@ -1102,7 +1109,8 @@ final class Tab: NSObject {
         let sleep = { [weak self] (whole: Data?) in
             guard let self, self.webView === webView else { return }
             self.captureSnapshot { [weak self] in
-                guard let self, self.webView === webView, TabManager.mayStillSleep(self) else { return }
+                guard let self, self.webView === webView, TabManager.mayStillSleep(self),
+                      self.canSuspend(chosen: chosen, refused: refused) else { return }
                 self.goToSleep(webView, state: state, whole: whole, because: reason, chosen: chosen)
             }
         }
@@ -1259,6 +1267,8 @@ final class Tab: NSObject {
     var place: PagePlace?
     /// A restored page arrives first as WebKit kept it, then is asked for again: it isn't shown before the page asked for.
     private var awaitsReload = false
+    /// Only the automatic refresh of the cached document, before that navigation starts.
+    private weak var restoreRefresh: WKNavigation?
     /// The document being scrolled back to where you were as it loads, nil once it's there, or you or the page moved it.
     private var placingCommit: Int?
     /// The last document `putBackPlace` took on: `restorePageState` leaves its scroll alone.
@@ -2262,7 +2272,7 @@ final class Tab: NSObject {
     /// (`LoadingCardView`).
     var isAwaited: Bool {
         guard showsSpaceSurface, !pageShows, let webView else { return false }
-        return !PageDialogSheet.isUp(on: webView)
+        return !PageDialogSheet.blocksLoadingCard(on: webView)
     }
 
     /// Shown now, the card's own ground would be in the page's place: a page not shown yet with no picture to stand in,
@@ -2343,6 +2353,8 @@ final class Tab: NSObject {
 
     /// The page going now is the last one's Back or Forward, whose page WebKit may have kept.
     private var goesBackForward = false
+    /// The particular history entry and load that can be replaced if Back or Forward fails.
+    private var traversal: (navigation: WKNavigation, item: WKBackForwardListItem)?
     /// Waiting to hear whether the page that came is an error page kept by WebKit, and whether it has drawn meanwhile.
     private var asksAboutError = false, drewWhileAsked = false
 
@@ -3183,7 +3195,10 @@ extension Tab: WKNavigationDelegate {
         // picture it before going: by now WebKit's history is already at the page gone to (#611). One that would send a
         // form again comes here as that instead.
         if navigationAction.targetFrame?.isMainFrame == true, ![.backForward, .formResubmitted].contains(navigationAction.navigationType) { keepPictureForSwipes() }
-        if webView === self.webView, navigationAction.targetFrame?.isMainFrame == true { goesBackForward = navigationAction.navigationType == .backForward }
+        if webView === self.webView, navigationAction.targetFrame?.isMainFrame == true {
+            goesBackForward = navigationAction.navigationType == .backForward
+            traversal = nil
+        }
         // The last session's session cookies go back in before its first request, and those an ended network process took.
         let dataStore = webView.configuration.websiteDataStore
         NetworkProcessCookies.check(dataStore)
@@ -3518,6 +3533,13 @@ extension Tab: WKNavigationDelegate {
             pdfFreshLoad = navigationAction.navigationType != .backForward
             pdfNewVisit = ![.backForward, .reload].contains(navigationAction.navigationType)
             loadIsGet = (navigationAction.request.httpMethod ?? "GET").uppercased() == "GET"
+            // An alternate document inherits this decision without a fresh policy callback. When scripts are off,
+            // use the usual error load so its buttons still work without enabling scripts for a site.
+            if webView === self.webView, navigationAction.navigationType == .backForward, loadIsGet,
+               ["http", "https"].contains(url.scheme?.lowercased()), preferences.allowsContentJavaScript,
+               let navigation, let item = webView.backForwardList.currentItem, item.url == url {
+                traversal = (navigation, item)
+            }
             // The page's ad blocking follows where it's going: allowed sites load without it. Only now, once it's
             // going there.
             if !showsExtensionPage, ContentBlocker.prepare(webView, for: url, preferences: preferences) {
@@ -4032,7 +4054,10 @@ extension Tab: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        if let navigation { startedNavigations.add(navigation) }
+        if let navigation {
+            ErrorPage.cancelAlternate(in: webView)
+            startedNavigations.add(navigation)
+        }
         leaving.loadStarted(navigation)
         loadTimings.started(navigation, url: webView.url, isPrivate: isPrivate)
         if webView === self.webView {
@@ -4120,13 +4145,14 @@ extension Tab: WKNavigationDelegate {
             boundUnshown(in: webView)
         }
         goesBackForward = false
+        traversal = nil
         if webView === restoredHistory { webView.evaluateJavaScript(RestoredRoutes.watch, in: nil, in: .defaultClient, completionHandler: nil) }
         DarkPages.pageCommitted(in: webView)
         // A reload asks the site again and keeps the restored history.
         let reloadsRestored = restoredPage == .reloads
         if reloadsRestored {
             restoredPage = nil
-            webView.reload()
+            restoreRefresh = webView.reload()
         }
         // The reload starts as quietly as the restored page would have.
         if !reloadsRestored { startsQuietly = false }
@@ -4363,6 +4389,7 @@ extension Tab: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         loadTimings.failed(navigation, error: error as NSError)
+        if navigation == nil { ErrorPage.cancelAlternate(in: webView) }
         // Refused to be loaded again (`loadedAgain`): that load goes on from here.
         if let navigation, navigation === loadedAgain?.refused {
             endAddressWait(by: navigation)
@@ -4395,7 +4422,17 @@ extension Tab: WKNavigationDelegate {
             localReceivers = LocalReceiverShim.sync(webView, tab: self, origin: SiteOrigin.of(showing),
                                                     isPrivate: isPrivate, owns: ownsPageScripts, current: localReceivers)
         }
-        handle(error, in: webView)
+        var revisiting: WKBackForwardListItem?
+        if webView === self.webView, let traversal, navigation === traversal.navigation {
+            self.traversal = nil
+            if Self.isFailure(error as NSError), traversal.item === webView.backForwardList.currentItem,
+               (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL == traversal.item.url {
+                // No new policy decision to remove the site's styles before the error page loads.
+                PageBoosts.prepare(webView, for: nil, privateStore: privateStore, errorPage: true)
+                revisiting = traversal.item
+            }
+        }
+        handle(error, in: webView, revisiting: revisiting)
     }
 
     /// Not failures: cancelled, frame-load-interrupted (downloads, policy) and media WebKit plays itself (direct .mp4
@@ -4425,7 +4462,7 @@ extension Tab: WKNavigationDelegate {
         return true
     }
 
-    private func handle(_ error: Error, in webView: WKWebView) {
+    private func handle(_ error: Error, in webView: WKWebView, revisiting: WKBackForwardListItem? = nil) {
         let nsError = error as NSError
         guard Self.isFailure(nsError) else { return }
         let failingURL = failingURL(of: nsError)
@@ -4443,7 +4480,7 @@ extension Tab: WKNavigationDelegate {
         // Through which proxy, if one is in the way: a proxy on this Mac or an extension's.
         let route = failingURL.flatMap { ErrorPage.blamesProxy(nsError, url: $0) ? ProxyCheck.route(for: $0, in: store) : nil }
         Diagnostics.note("Page didn’t load", site: failingURL?.host(), Diagnostics.describe(nsError) + (route.map { ", \($0.summary)" } ?? ""), isPrivate: isPrivate)
-        ErrorPage.show(error: nsError, url: failingURL, in: webView, proceedNonce: certificateWarningNonce, noWayPast: noWayPast)
+        ErrorPage.show(error: nsError, url: failingURL, in: webView, proceedNonce: certificateWarningNonce, noWayPast: noWayPast, revisiting: revisiting)
     }
 
     /// Its form wasn't sent again: the page stays, under its own name. Woken, restored or stopped, there's no page to
@@ -4820,13 +4857,14 @@ extension Tab: WKUIDelegate {
         Autofill.shared.keyIconClicked(in: webView)
     }
 
-    /// Reported by our hover script: the link under the pointer, or nil.
-    func hoveredLinkChanged(_ url: URL?, text: String? = nil) {
+    /// Reported by our hover script: the link under the pointer, or nil. `quiet` keeps the readable text for a menu
+    /// without showing the link preview after the press that hid it.
+    func hoveredLinkChanged(_ url: URL?, text: String? = nil, quiet: Bool = false) {
         // The page is going: a hover from it is for a page that won't be here, and must not bring the preview back
         // after the click cleared it.
         guard !isLeavingPage else { return }
         if let url { lastHoveredLink = (url, text ?? "") }
-        host?.tab(self, hoveringLink: url)
+        if !quiet { host?.tab(self, hoveringLink: url) }
     }
 
     /// The floating video's Return button. WebKit puts the video back only once its page is on screen, and asks the
@@ -4852,6 +4890,13 @@ extension Tab: WKUIDelegate {
     @objc(_webView:runBeforeUnloadConfirmPanelWithMessage:initiatedByFrame:completionHandler:)
     func webView(_ webView: WKWebView, runBeforeUnloadConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping (Bool) -> Void) {
+        // WebKit can carry a restored document's old user activation across a close. Revalidating that
+        // untouched copy mustn't ask to leave it again. A click or key in the new view still gets the prompt.
+        if webView === self.webView, awaitsReload, let refresh = restoreRefresh, !hasStarted(refresh),
+           !leaving.isAsking, !PageInput.hasBeenUsed(webView) {
+            restoreRefresh = nil
+            return completionHandler(true)
+        }
         // Asked already: by Zigzag, for another site, or for the load this one replaces (`loadedAgain`).
         let replaces = loadedAgain?.load.map { !hasStarted($0) } == true && leaving.hasAgreed(webView)
         if !leaving.isAsking, replaces || leaving.agreedLoad != nil { return completionHandler(true) }

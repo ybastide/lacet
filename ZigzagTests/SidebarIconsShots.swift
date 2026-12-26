@@ -307,6 +307,43 @@ struct SidebarIconsShots {
         }
     }
 
+    /// The two menus for putting a group aside and restoring it (#1074).
+    @Test func savedGroupMenus() throws {
+        // Restoring a folded window sets the default for closing the sidebar in later windows.
+        let kept = BrowserRootView.defaults, suite = "SidebarIconsShots.group.\(UUID().uuidString)"
+        BrowserRootView.defaults = try #require(UserDefaults(suiteName: suite))
+        defer { BrowserRootView.defaults.removePersistentDomain(forName: suite); BrowserRootView.defaults = kept }
+        let before = Library.shared.snapshot
+        defer { Library.shared.restore(before) }
+        let home = Library.shared.spaces[0].id
+        _ = Library.shared.addSpace(name: "Work")
+        for dark in [false, true] {
+            let look = NSApp.appearance
+            NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            defer { NSApp.appearance = look }
+            let manager = TabManager(spaceID: home)
+            defer { manager.invalidate() }
+            let tabs = ["Mail", "Reading", "Notes"].map { Tab(url: URL(string: "about:blank"), title: $0, spaceID: home) }
+            manager.adopt(tabs, in: home)
+            manager.select(tabs[0])
+            let group = try #require(manager.makeGroup(with: Array(tabs.dropFirst()), name: "Research"))
+            let controller = BrowserWindowController(tabManager: manager, frame: NSRect(x: -6000, y: 200, width: 1000, height: 640),
+                                                     sidebarVisible: true, sidebarFolded: true)
+            defer { controller.window?.close() }
+            @MainActor func show(_ menu: NSMenu, _ name: String) throws {
+                controller.root.layoutSubtreeIfNeeded()
+                let panel = try #require(MenuPanel.show(menu: menu, from: controller.sidebar.foldedSpaceButton))
+                defer { panel.close(animated: false) }
+                pump(0.35)
+                try save(try render(panel), "group-\(name)-\(dark ? "dark" : "light")")
+            }
+            try show(SidebarMenus.groupMenu(for: try #require(manager.group(group)), controller: controller), "save")
+            controller.pinAndCloseGroup(group)
+            let folder = try #require(Library.shared.folders(in: home).first { $0.groupID == group })
+            try show(SidebarMenus.folderMenu(for: folder, controller: controller), "restore")
+        }
+    }
+
     /// More tiles than fit, scrolled halfway: icons-overflow.
     @Test func overflowShot() throws {
         let before = Library.shared.snapshot
@@ -738,6 +775,42 @@ struct SidebarIconsShots {
                 out(root)
                 _ = try shot("setting-\(item.name)-folded-out")
                 back(root)
+            }
+        }
+    }
+
+    /// New Split View's empty pane with the command bar in it (#1055), light and dark: the sidebar left, right, folded
+    /// and hidden, the address bar above, a split of two there already, and a narrow window:
+    /// icons-newsplit-<case>-<light|dark>.
+    @Test func newSplitShots() async throws {
+        let cases: [(name: String, width: CGFloat, form: BrowserRootView.SidebarForm, arguments: [String: Any], split: Bool)] = [
+            ("left", 1240, .full, [:], false), ("right", 1240, .full, ["sidebarOnRight": true], false), ("folded", 1240, .folded, [:], false),
+            ("bar", 1240, .full, ["addressBarPlace": "always"], false), ("bar-hidden", 1240, .hidden, ["addressBarPlace": "always"], false),
+            ("split", 1240, .full, [:], true), ("narrow", 760, .full, [:], false),
+        ]
+        for dark in [false, true] {
+            for item in cases {
+                try await stateWindow(dark: dark, width: item.width, height: 760, arguments: item.arguments) { controller, shot in
+                    let root = controller.root, manager = controller.tabManager
+                    root.setSidebarForm(item.form, animated: false)
+                    if item.split { manager.select(try #require(manager.currentTabs.first { manager.split(for: $0) != nil })) }
+                    try await drawPage(in: controller, dark: dark)
+                    controller.newSplitView(nil)
+                    root.layoutSubtreeIfNeeded()
+                    let bar = controller.commandBar.debugPanelFrame, pane = try #require(controller.commandBarPane)
+                    #expect(abs(bar.midX - pane.midX) <= 1 && bar.minX >= pane.minX && bar.maxX <= pane.maxX, "\(item.name): \(bar) in \(pane)")
+                    #expect(root.cardFrame.contains(bar), "\(item.name): \(bar) in \(root.cardFrame)")
+                    // Drawn by WebKit out of process: the page's picture stands in for it.
+                    try await Task.sleep(for: .milliseconds(400))
+                    let web = try #require(manager.selectedTab?.webView), page = try await web.takeSnapshot(configuration: nil)
+                    let stand = NSImageView(image: page)
+                    stand.imageScaling = .scaleAxesIndependently
+                    stand.frame = web.frame
+                    web.superview?.addSubview(stand, positioned: .above, relativeTo: web)
+                    _ = try shot("newsplit-\(item.name)-\(dark ? "dark" : "light")")
+                    stand.removeFromSuperview()
+                    controller.commandBar.dismiss()
+                }
             }
         }
     }

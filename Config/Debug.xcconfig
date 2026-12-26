@@ -1,0 +1,4 @@
+DEVELOPMENT_TEAM = Q8YV24TK5X
+PRODUCT_BUNDLE_IDENTIFIER = com.github.ybastide.lacet.dev
+
+#include? "Local.xcconfig"

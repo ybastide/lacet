@@ -162,13 +162,13 @@ Prérequis : macOS 15.4 ou version ultérieure, Xcode 27 ou version ultérieure
 brew install xcodegen
 git clone https://github.com/ZigaoWang/zigzag.git
 cd zigzag
-xcodegen generate
+scripts/generate.sh
 open Zigzag.xcodeproj
 ```
 
 Lancez le schéma **Zigzag**. Les builds Debug s’exécutent comme une app séparée, « Zigzag Dev », avec leurs propres données, de sorte qu’ils ne touchent jamais à votre Zigzag de tous les jours.
 
-La signature est configurée pour mon équipe. Pour compiler sur votre Mac, modifiez deux choses dans `project.yml` et relancez `xcodegen generate` :
+Pour une compilation en mode Debug, copie `Config/Local.example.xcconfig` dans `Config/Local.xcconfig` et modifie la copie.
 
 - `DEVELOPMENT_TEAM` : l’identifiant de votre propre équipe (Xcode › Settings › Accounts le montre).
 - Le `PRODUCT_BUNDLE_IDENTIFIER` de Debug : un identifiant à vous, comme `com.yourname.zigzag.dev`, puisque `wang.zigao.zigzag.dev` est enregistré pour mon équipe.

@@ -3644,6 +3644,24 @@ struct SidebarIconsTests {
         try await Task.sleep(for: .seconds(Tokens.Motion.previewDelay * 1.5))
     }
 
+    @Test func pressingWhileWaitingForAPreviewKeepsItHidden() async throws {
+        try await withPreviews { controller, tabs in
+            let row = try #require(controller.sidebar.list.row(for: tabs[0]))
+            let previews = controller.previews
+            previews.debugRow = row
+            previews.hover(tabs[0], row: row, bookmark: nil)
+            let saved = SidebarView.pressedButtons
+            defer { SidebarView.pressedButtons = saved }
+            SidebarView.pressedButtons = { 1 }
+            try await Task.sleep(for: .seconds(Tokens.Motion.previewDelay * 1.5))
+            #expect(!previews.isShowing)
+
+            SidebarView.pressedButtons = saved
+            try await rest(on: row, tabs[0], in: controller)
+            #expect(previews.isShowing)
+        }
+    }
+
     /// A row's own menu keeps the page's card away as the Mac's menus do: the one about to come, the one that's out,
     /// and any other while it's open.
     @Test func noPreviewBesideARowsOpenMenu() async throws {
@@ -4146,9 +4164,15 @@ struct SidebarIconsTests {
     @Test func aSwipeOnTheColumnSlidesItsTilesAndLandsWithNoStep() async throws {
         guard !Tokens.Motion.reduceMotion else { return }
         let before = Library.shared.snapshot
+        // One swipe reaches the adjacent space, even if other spaces already exist.
+        let home = Library.shared.addSpace(name: "home").id
         let school = Library.shared.addSpace(name: "school", color: .ink)
-        defer { Library.shared.removeSpace(school.id); Library.shared.restore(before); HoverHold.release() }
-        let home = Library.shared.spaces[0].id
+        defer {
+            Library.shared.removeSpace(school.id)
+            Library.shared.removeSpace(home)
+            Library.shared.restore(before)
+            HoverHold.release()
+        }
         Library.shared.setIcon("flame", forSpace: home)
         Library.shared.setIcon(nil, forSpace: school.id)
         let manager = TabManager(spaceID: home)
@@ -4230,9 +4254,15 @@ struct SidebarIconsTests {
     @Test func aSwipeLandsTheColumnsGapsAsTheyWere() async throws {
         guard !Tokens.Motion.reduceMotion else { return }
         let before = Library.shared.snapshot
-        let home = Library.shared.spaces[0].id
+        // One swipe reaches the adjacent space, even if other spaces already exist.
+        let home = Library.shared.addSpace(name: "home").id
         let work = Library.shared.addSpace(name: "work", color: .ink)
-        defer { Library.shared.removeSpace(work.id); Library.shared.restore(before); HoverHold.release() }
+        defer {
+            Library.shared.removeSpace(work.id)
+            Library.shared.removeSpace(home)
+            Library.shared.restore(before)
+            HoverHold.release()
+        }
         let profile = Library.shared.profileID(ofSpace: home)
         for name in ["Mail", "Calendar"] {
             _ = Library.shared.addFavorite(url: URL(string: "http://127.0.0.1:9/icons/\(name)")!, title: name, in: profile)

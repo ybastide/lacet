@@ -13,7 +13,7 @@ OLD_ID, NEW_ID = "wang.zigao.zigzag", "com.github.ybastide.lacet"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "Zigzag/Resources/Localizable.xcstrings"
 CODE = ["Zigzag", "ZigzagCLI", "ZigzagWebApp", "ZigzagImageDecoder", "ZigzagPDFRenderer", "ZigzagTests"]
-ID_FILES = ["project.yml", "scripts/test.sh", "scripts/zzctl.swift"]
+ID_FILES = ["project.yml", "Config/Debug.xcconfig", "scripts/test.sh", "scripts/zzctl.swift"]
 # The words the code may say without a translation: one "file: words" a line.
 ALLOWLIST = "ZigzagTests/LocalizationAllowlist.txt"
 # Names stored in files or the keychain, the module's name, and a page about the shape.
