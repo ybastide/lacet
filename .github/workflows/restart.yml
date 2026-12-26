@@ -1,0 +1,40 @@
+# Restarts the tests when GitHub found no Mac for them: after 15 minutes their job ends without having run.
+name: Restart without a Mac
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] it runs main's script, and nothing from the run it restarts
+    workflows: [Tests]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.id }}
+
+jobs:
+  restart:
+    name: Restart the tests
+    # One job makes every restart: GitHub doesn't promise to start this workflow again for a run it restarted itself.
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.triggering_actor.login != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      # main's own script, never the branch the tests ran on.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - name: Restart while there's no machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: scripts/ci-restart.sh "$RUN"
