@@ -1,4 +1,5 @@
 # Builds Zigzag and its tests, then runs the core suites, on every pull request and every push to main and the release branches.
+# Changes to documents alone skip the Mac, and restart.yml tries again when GitHub has none free.
 # The full suite runs nightly (nightly.yml) and on our Macs before each landing and release.
 name: Tests
 
@@ -17,8 +18,38 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mac: ${{ steps.changes.outputs.mac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: See whether the tests need a Mac
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=
+          case "$EVENT" in
+            pull_request) base=HEAD^1 ;;
+            push) if git fetch --depth=1 origin "$BEFORE"; then base=$BEFORE; fi ;;
+          esac
+          mac=true
+          if [ -n "$base" ]; then mac=$(scripts/ci-needs-mac.sh "$base"); fi
+          echo "mac=$mac" | tee -a "$GITHUB_OUTPUT"
+
   test:
     name: Build and test
+    needs: changes
+    # Not knowing what changed, they run.
+    if: ${{ !cancelled() && needs.changes.outputs.mac != 'false' }}
     # GitHub's arm64 image with Xcode 27 on macOS 27: 3 cores, 7 GB of memory.
     runs-on: xcode-27
     timeout-minutes: 60
