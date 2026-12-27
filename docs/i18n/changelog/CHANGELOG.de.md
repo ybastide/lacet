@@ -33,6 +33,7 @@ Das sind die Versionshinweise von Zigzag auf Deutsch, übersetzt aus CHANGELOG.m
 - „Einstellungen“ › „Netzwerk“ zeigt jetzt an, wenn das eigene verschlüsselte DNS deines Mac, etwa iCloud Privat-Relay, die Adressen anstelle des gewählten Servers für sicheres DNS sucht. Bisher stand dort auch dann der gewählte Server. macOS gibt seinem eigenen verschlüsselten DNS immer Vorrang, und das ist weiterhin so.
 - Die Ladekarte bleibt jetzt verborgen, bis der Dialog der Seite vollständig ausgeblendet ist. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - Verwendet ein Profil „Direkt“, umgehen Anfragen für Suchvorschläge und andere Anfragen des Profils jetzt den Proxy deines Mac. Kann Zigzag den lokalen Tunnel nicht starten, schlagen diese Anfragen fehl. ([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
+- Mit „Direkt“ wird eine Website, die nicht erreichbar ist, nicht mehr über den Proxy deines Mac erneut versucht. Bisher konnte der Proxy die Adresse der Website trotzdem erhalten, wenn eine Verbindung fehlschlug. ([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
 - Wenn du für bestehende Profile ein Backup wiederherstellst, das nur den Verlauf enthält, wird die Seitenleiste nicht mehr neu geladen. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 
 ## [1.1.0] - 2026-12-18

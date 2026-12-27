@@ -445,17 +445,6 @@ struct ProfileProxyTests {
         }
     }
 
-    /// A store with the Mac's kind of proxy settings, as System Settings gives them, through `port`.
-    private func macStore(httpProxyPort port: Int) throws -> WKWebsiteDataStore {
-        let type = try #require(NSClassFromString("_WKWebsiteDataStoreConfiguration") as? NSObject.Type)
-        let made = try #require(type.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() as? NSObject)
-        let configuration = try #require(made.perform(NSSelectorFromString("initNonPersistentConfiguration"))?.takeUnretainedValue() as? NSObject)
-        configuration.setValue(["HTTPEnable": 1, "HTTPProxy": "127.0.0.1", "HTTPPort": port, "HTTPSEnable": 1, "HTTPSProxy": "127.0.0.1", "HTTPSPort": port] as [String: Any],
-                               forKey: "proxyConfiguration")
-        let blank = try #require(WKWebsiteDataStore.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() as? NSObject)
-        return try #require(blank.perform(NSSelectorFromString("_initWithConfiguration:"), with: configuration)?.takeUnretainedValue() as? WKWebsiteDataStore)
-    }
-
     /// Settings in a scratch suite, never the shared dev defaults; a profile's sign-in only in the memory test vault.
     /// The Mac's proxy settings are none here, whatever this Mac's are.
     private final class Scratch {
@@ -601,20 +590,32 @@ struct ProfileProxyTests {
         let scratch = Scratch()
         let profile = UUID()
         defer { scratch.done(profile) }
-        // As the Mac's own settings would: the page goes through the Mac's proxy.
-        let control = try macStore(httpProxyPort: mac.port)
-        #expect(try await title(loading: URL(string: "http://control.zigzag-test.invalid/")!, in: control) == "through")
-        let before = mac.requests.count
+        // Lacet's own connections to this domain are offered a proxy, as every one is offered the Mac's.
+        let domain = "\(UUID().uuidString.lowercased()).invalid"
+        var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: UInt16(mac.port))!))
+        proxy.matchDomains = [domain]
+        let context = NWParameters.PrivacyContext.default
+        let saved = context.proxyConfigurations
+        context.proxyConfigurations = [proxy]
+        defer { context.proxyConfigurations = saved }
+        let preferring = NWParameters.tcp
+        preferring.preferNoProxies = true
+        let control = ProxyLink(NWConnection(host: NWEndpoint.Host("control.\(domain)"), port: 443, using: preferring), queue: .global())
+        defer { control.cancel() }
+        try await control.open(timeout: 5)
+        #expect(mac.requests.contains { $0.contains("control.\(domain)") })
 
-        let store = try macStore(httpProxyPort: mac.port)
+        let store = WKWebsiteDataStore.nonPersistent()
         ProxySettings.set(ProxySetting(mode: .direct), for: profile)
         ProfileProxy.follow(store, profile: profile)
         #expect(store.proxyConfigurations.count == 1)
-        let url = URL(string: "http://direct.zigzag-test.invalid/")!
-        // Connected directly: no such address, so no page, and the Mac's proxy never heard of it.
-        #expect(try await title(loading: url, in: store) != "through")
-        #expect(mac.requests.count == before)
-        #expect(ProxyCheck.route(for: url, in: store) == nil)
+        // Connected directly: no such address, so no page, and the proxy never heard of it.
+        for scheme in ["http", "https"] {
+            let url = URL(string: "\(scheme)://\(scheme).\(domain)/")!
+            #expect(try await title(loading: url, in: store) != "through")
+            #expect(ProxyCheck.route(for: url, in: store) == nil)
+        }
+        #expect(mac.requests.filter { !$0.contains("control.") } == [])
     }
 
     @Test func manualHTTPAndSOCKS5CarryPages() async throws {

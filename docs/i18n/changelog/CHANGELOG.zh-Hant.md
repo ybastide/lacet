@@ -38,6 +38,7 @@
 - 當 Mac 自己的加密 DNS（例如 iCloud 私密轉送）代替你選擇的安全 DNS 伺服器查詢位址時，「設定 › 網路」現在會說明這一點。以前即使在這種情況下，顯示的也是你選擇的伺服器。macOS 一律優先使用自己的加密 DNS，這一點沒有改變。
 - 網頁對話框完全淡出後，載入卡片才會出現，不再遮住對話框。([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - 個人資料設為「直接連線」後，取得搜尋建議等要求不再經過 Mac 的代理。如果 Zigzag 無法啟動本機通道，這些要求會失敗。([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
+- 選擇「直接連線」後，無法連線的網站不再透過 Mac 的代理重試。以前連線失敗時，網站位址仍可能傳送給代理。([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
 - 將只包含瀏覽記錄的備份還原到現有的個人資料時，側邊欄不會再重新整理。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 
 ## [1.1.0] - 2026-12-18
