@@ -610,10 +610,13 @@ struct ProfileProxyTests {
         ProfileProxy.follow(store, profile: profile)
         #expect(store.proxyConfigurations.count == 1)
         // Connected directly: no such address, so no page, and the proxy never heard of it.
-        for scheme in ["http", "https"] {
-            let url = URL(string: "\(scheme)://\(scheme).\(domain)/")!
-            #expect(try await title(loading: url, in: store) != "through")
-            #expect(ProxyCheck.route(for: url, in: store) == nil)
+        for secureDNS in [SecureDNSSetting(), SecureDNSSetting(mode: .custom, custom: "https://127.0.0.1:9/dns-query")] {
+            ProxySettings.setSecureDNS(secureDNS, for: profile)
+            for scheme in ["http", "https"] {
+                let url = URL(string: "\(scheme)://\(scheme)-\(secureDNS.mode).\(domain)/")!
+                #expect(try await title(loading: url, in: store) != "through")
+                #expect(ProxyCheck.route(for: url, in: store) == nil)
+            }
         }
         #expect(mac.requests.filter { !$0.contains("control.") } == [])
     }
