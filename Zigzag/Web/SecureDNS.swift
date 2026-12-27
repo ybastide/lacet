@@ -94,6 +94,7 @@ nonisolated struct SecureDNSResolver: Equatable, Hashable, Sendable {
     func privacyContext() -> NWParameters.PrivacyContext {
         let context = NWParameters.PrivacyContext(description: "Lacet Secure DNS")
         context.requireEncryptedNameResolution(true, fallbackResolver: configuration)
+        context.leaveOutTheMacsProxies()
         return context
     }
 }
@@ -128,8 +129,7 @@ enum MacEncryptedDNS {
     nonisolated static func answersLookups() async -> Bool {
         let nowhere = SecureDNSResolver(url: URL(string: "https://127.0.0.1:9/dns-query")!, addresses: ["127.0.0.1"])
         let parameters = NWParameters.udp
-        parameters.preferNoProxies = true
-        parameters.setPrivacyContext(nowhere.privacyContext())
+        parameters.refuseProxies(in: nowhere.privacyContext())
         let link = ProxyLink(NWConnection(host: NWEndpoint.Host("\(UUID().uuidString.lowercased()).example.com"), port: 443, using: parameters), queue: .global())
         defer { link.cancel() }
         do {

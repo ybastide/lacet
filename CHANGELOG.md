@@ -34,6 +34,7 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - Settings › Network now says when your Mac's own encrypted DNS, like iCloud Private Relay, looks up addresses instead of the Secure DNS server you chose. Before, it named the server you chose even then. macOS always puts its own encrypted DNS first, and that hasn't changed.
 - The loading card now stays hidden until the page’s dialog has faded out. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - With Direct selected, search suggestions and other profile requests now bypass your Mac’s proxy. If Zigzag can’t start its local tunnel, those requests fail. ([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
+- With Direct selected, a site that can't be reached is no longer tried again through your Mac's proxy. Before, when a connection failed, the proxy could still be asked for that site. ([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
 - Restoring a history-only backup to existing profiles no longer refreshes the sidebar. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 
 ## [1.1.0] - 2026-12-18

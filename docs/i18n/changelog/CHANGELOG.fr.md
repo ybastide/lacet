@@ -33,6 +33,7 @@ Voici les notes de version de Zigzag en français, traduites de CHANGELOG.md. L�
 - Réglages › Réseau indique maintenant quand le DNS chiffré de votre Mac, comme le Relais privé iCloud, recherche les adresses à la place du serveur DNS sécurisé que vous avez choisi. Auparavant, le serveur choisi était affiché même dans ce cas. macOS donne toujours la priorité à son propre DNS chiffré, et cela n’a pas changé.
 - La carte de chargement reste masquée jusqu’à la disparition complète de la boîte de dialogue de la page. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - Quand un profil utilise le mode Direct, les requêtes de suggestions de recherche et les autres requêtes du profil ne passent plus par le proxy du Mac. Si Zigzag ne peut pas ouvrir le tunnel local, ces requêtes échouent. ([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
+- En mode Direct, un site inaccessible n’est plus réessayé par le proxy du Mac. Avant, quand une connexion échouait, le proxy pouvait quand même recevoir l’adresse du site. ([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
 - Restaurer une sauvegarde qui ne contient que l’historique dans des profils existants ne recharge plus la barre latérale. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 
 ## [1.1.0] - 2026-12-18

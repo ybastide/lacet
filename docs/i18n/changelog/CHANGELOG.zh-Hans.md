@@ -41,6 +41,7 @@ Zigzag 的每个版本，最新的在最上面。App 会显示你正在用的版
 - 当 Mac 自己的加密 DNS（例如 iCloud 专用代理）代替你选择的安全 DNS 服务器查找地址时，“设置 › 网络”现在会说明这一点。以前即使在这种情况下，显示的也是你选择的服务器。macOS 始终优先使用自己的加密 DNS，这一点没有改变。
 - 页面对话框完全淡出后，加载卡片才会出现，不会再遮住对话框。([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - 个人资料设为“直连”后，获取搜索建议等请求不再经过 Mac 的代理。如果 Zigzag 无法启动本地隧道，这些请求会失败。([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
+- 选择“直连”后，无法连接的网站不再通过 Mac 的代理重试。以前连接失败时，网站地址仍可能被发送给代理。([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
 - 将只包含历史记录的备份恢复到已有的个人资料时，边栏不会再刷新。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 
 ## [1.1.0] - 2026-12-18

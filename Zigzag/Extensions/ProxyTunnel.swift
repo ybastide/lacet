@@ -446,7 +446,7 @@ nonisolated final class ProxyTunnel: @unchecked Sendable {
                     let tls = NWProtocolTLS.Options()
                     sec_protocol_options_set_tls_server_name(tls.securityProtocolOptions, name)
                     let parameters = NWParameters(tls: tls)
-                    parameters.preferNoProxies = true
+                    parameters.refuseProxies()
                     let link = ProxyLink(NWConnection(host: NWEndpoint.Host(host), port: port, using: parameters), queue: .global())
                     defer { link.cancel() }
                     return await withTaskCancellationHandler {
@@ -512,7 +512,7 @@ nonisolated final class ProxyTunnel: @unchecked Sendable {
     private func open(_ hop: ProxyHop, host: String, port: Int, askIfNeeded: Bool = true) async throws -> (ProxyLink, Data) {
         let server = hop.server ?? (host, port)
         let parameters: NWParameters = if case .https = hop { NWParameters(tls: NWProtocolTLS.Options()) } else { .tcp }
-        if hop == .direct, ignoringSystemProxies { parameters.preferNoProxies = true }
+        if hop == .direct, ignoringSystemProxies { parameters.refuseProxies() }
         let secure = hop == .direct && privacy != nil && Self.usesSecureDNS(host) ? resolver : nil
         if let privacy, secure != nil { parameters.setPrivacyContext(privacy) }
         // WebKit tries a failed connection again several times: those fail with the first.
@@ -612,6 +612,30 @@ nonisolated struct SecureDNSUnreachable: Error {}
 nonisolated struct TunnelError: Error, CustomStringConvertible {
     var description: String
     init(_ description: String) { self.description = description }
+}
+
+nonisolated extension NWParameters {
+    /// Connects without a proxy or fails. `preferNoProxies` alone goes through the Mac's proxy when the direct way fails.
+    func refuseProxies(in context: PrivacyContext = .withoutProxies) {
+        preferNoProxies = true
+        setPrivacyContext(context)
+    }
+}
+
+nonisolated extension NWParameters.PrivacyContext {
+    static let withoutProxies: NWParameters.PrivacyContext = {
+        let context = NWParameters.PrivacyContext(description: "Lacet Direct")
+        context.leaveOutTheMacsProxies()
+        return context
+    }()
+
+    /// A context with a proxy of its own is never offered the Mac's; this one is for a domain that can't exist.
+    func leaveOutTheMacsProxies() {
+        var none = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: 9))
+        none.matchDomains = ["no-proxy.invalid"]
+        none.allowFailover = false
+        proxyConfigurations = [none]
+    }
 }
 
 /// An NWConnection with async reads and writes.
