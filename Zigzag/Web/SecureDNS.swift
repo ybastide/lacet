@@ -79,22 +79,11 @@ nonisolated struct SecureDNSResolver: Equatable, Hashable, Sendable {
     static let quad9 = SecureDNSResolver(url: URL(string: "https://dns.quad9.net/dns-query")!,
                                          addresses: ["9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9"])
 
-    /// Network.framework's form of it.
-    var configuration: NWParameters.PrivacyContext.ResolverConfiguration {
-        let port = NWEndpoint.Port(rawValue: UInt16(url.port ?? 443)) ?? .https
-        let endpoints: [NWEndpoint] = addresses.compactMap { address in
-            if let v4 = IPv4Address(address) { return .hostPort(host: .ipv4(v4), port: port) }
-            if let v6 = IPv6Address(address) { return .hostPort(host: .ipv6(v6), port: port) }
-            return nil
-        }
-        return .https(url, serverAddresses: endpoints)
-    }
-
-    /// Lookups only through this resolver, never plain; the Mac's own encrypted DNS takes its place if set.
-    func privacyContext() -> NWParameters.PrivacyContext {
-        let context = NWParameters.PrivacyContext(description: "Lacet Secure DNS")
-        context.requireEncryptedNameResolution(true, fallbackResolver: configuration)
-        context.leaveOutTheMacsProxies()
+    /// Keep one encrypted resolver context per tunnel. A failed setup must never select plain DNS.
+    func privacyContext() throws -> nw_privacy_context_t {
+        guard let port = UInt16(exactly: url.port ?? 443), port > 0,
+              !addresses.contains(where: { $0.utf8.contains(0) }),
+              let context = ZZEncryptedResolver(url.absoluteString, addresses, port) else { throw URLError(.badURL) }
         return context
     }
 }
@@ -127,9 +116,17 @@ enum MacEncryptedDNS {
     /// Looks up a name no one has, naming a server that isn't there: only the Mac's own encrypted DNS can answer.
     /// Over UDP, so an answer opens nothing. No answer in time, as with no network, counts as no.
     nonisolated static func answersLookups() async -> Bool {
-        let nowhere = SecureDNSResolver(url: URL(string: "https://127.0.0.1:9/dns-query")!, addresses: ["127.0.0.1"])
+        let nowhere = NWEndpoint.hostPort(host: "127.0.0.1", port: 9)
+        let context = NWParameters.PrivacyContext(description: "Lacet DNS Check")
+        context.requireEncryptedNameResolution(true, fallbackResolver: .https(URL(string: "https://127.0.0.1:9/dns-query")!, serverAddresses: [nowhere]))
+        // With a proxy of its own, for a domain that can't exist, it's never offered the Mac's, which could answer instead.
+        var none = ProxyConfiguration(httpCONNECTProxy: nowhere)
+        none.matchDomains = ["no-proxy.invalid"]
+        none.allowFailover = false
+        context.proxyConfigurations = [none]
         let parameters = NWParameters.udp
-        parameters.refuseProxies(in: nowhere.privacyContext())
+        parameters.preferNoProxies = true
+        parameters.setPrivacyContext(context)
         let link = ProxyLink(NWConnection(host: NWEndpoint.Host("\(UUID().uuidString.lowercased()).example.com"), port: 443, using: parameters), queue: .global())
         defer { link.cancel() }
         do {
