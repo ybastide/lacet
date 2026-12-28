@@ -1,4 +1,9 @@
 DEVELOPMENT_TEAM = Q8YV24TK5X
 PRODUCT_BUNDLE_IDENTIFIER = com.github.ybastide.lacet.dev
 
+// A stable identity lets apps like 1Password recognize Zigzag across rebuilds.
+CODE_SIGN_IDENTITY = Apple Development
+CODE_SIGN_STYLE = Automatic
+ZIGZAG_APP_ENTITLEMENTS = Zigzag/Zigzag.entitlements
+
 #include? "Local.xcconfig"

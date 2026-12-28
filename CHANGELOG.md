@@ -10,10 +10,7 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - A GitHub live folder with an access token now updates every 5 minutes. Before, every live folder updated every 30 minutes; feeds and GitHub live folders without a token still do, and Low Power Mode still keeps every one to hourly.
 - A page of a live folder that isn't loaded now has a button to take it out of the folder: click a page's × once to unload it, and again to remove it. A page you removed stays out when the folder next updates.
 - This fork is now called Lacet and has its own icon, as Zigzag's trademark policy asks of forks. Its settings and data are in a folder of their own, apart from Zigzag's.
-- ⌘-click and ⇧-click now pick tab groups along with individual tabs in the sidebar. Drag a group to another window and it keeps its name, tab order and nesting. Thanks to [datarip](https://github.com/datarip). ([#1071](https://github.com/ZigaoWang/zigzag/pull/1071))
-- Turn on “⌘1–⌘9 count only open tabs” in Settings › Tabs to skip unopened favorites and pinned pages. ([#1073](https://github.com/ZigaoWang/zigzag/issues/1073))
-- New Split View (⌃⇧=) now opens the command bar right where your next page will appear. ([#1055](https://github.com/ZigaoWang/zigzag/issues/1055))
-- “Pin and Close Group” saves a tab group as a pinned folder and closes its tabs. Choose “Unpin Group” on the folder to bring them back. ([#1074](https://github.com/ZigaoWang/zigzag/issues/1074))
+- AppleScript can now create and rename tab groups, move tabs in and out, and list saved groups without opening their pages. ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
 
 ### Fixed
 - AI apps can no longer upload more of the files that hold your secrets, even if you'd allow it: `.env` files, private keys, shell history, credential folders like `~/.aws` and `~/.config`, password managers' data, Mail, Messages and other apps' private data. Before, only keychains, SSH and GPG keys, Zigzag's data and other browsers' profiles were kept back. When an app asks to upload one file, the question now also shows where it is, not only its name.
@@ -22,20 +19,10 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - A password manager like 1Password now offers its passkeys even when your Mac is busy. Before, macOS ran extensions' backgrounds at its lowest priority, so on a busy Mac the answer could come too late, and a site like GitHub could say passkeys were only partly supported.
 - With Keyboard navigation on in your Mac's Keyboard settings, a window whose sidebar is folded to icons now stays folded as it opens. Before, the sidebar could come out over the page by itself.
 - With ad blocking off, Zigzag no longer downloads the ad filter lists. It used to fetch and update them either way; now they download when you turn ad blocking on, and stop updating when you turn it off.
-- Switching desktops with a video floating no longer brings Zigzag’s full-screen window along. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1033](https://github.com/ZigaoWang/zigzag/issues/1033))
-- If a video moves to the mini player just as its tab is about to sleep, the tab now stays awake and the video keeps playing. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
-- You can now click × repeatedly in the sidebar to close tabs one after another without moving the pointer. ([#1063](https://github.com/ZigaoWang/zigzag/issues/1063))
-- With the address bar on Autohide, the bar now moves as part of the page: it slides in at the page's very top instead of jumping in, goes down with a page you pull past its top, and the page no longer jumps at its end. The Bookmarks Bar slides along with it. ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
-- In Split View with the address bar on Autohide, a page that loads in the pane you aren't in has its bar back. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- Using Back or Forward to revisit an error page no longer clears your Forward history when WebKit has to reload the page. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- In full screen, Esc that a page uses for itself, like closing a preview on Reddit, no longer also leaves full screen. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1013](https://github.com/ZigaoWang/zigzag/issues/1013))
-- Moving the pointer over links on busy pages like YouTube is smoother. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
-- The sidebar from the screen edge no longer brings the browser window forward over the app you're in. Only a click or something you choose does, or a page you close there that asks “Leave this page?”. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1015](https://github.com/ZigaoWang/zigzag/issues/1015))
 - Settings › Network now says when your Mac's own encrypted DNS, like iCloud Private Relay, looks up addresses instead of the Secure DNS server you chose. Before, it named the server you chose even then. macOS always puts its own encrypted DNS first, and that hasn't changed.
-- The loading card now stays hidden until the page’s dialog has faded out. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- With Direct selected, search suggestions and other profile requests now bypass your Mac’s proxy. If Zigzag can’t start its local tunnel, those requests fail. ([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
-- With Direct selected, a site that can't be reached is no longer tried again through your Mac's proxy. Before, when a connection failed, the proxy could still be asked for that site. ([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
-- Restoring a history-only backup to existing profiles no longer refreshes the sidebar. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- If you turn off ad blocking while a page is loading, Zigzag no longer puts the page’s filters back when they finish loading. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- After you undo a deletion in History search results, the arrow keys now continue from the selected page. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- You can reset the zoom as soon as you go back to a document, even while Quick Look is still loading it. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 
 ## [1.1.0] - 2026-12-18
 
@@ -81,6 +68,12 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - Settings › Appearance › Search on the empty page, off until you turn it on, puts a search field and your favorites under the wordmark when a space has no tab open. Click the field or start typing and the command bar opens right there. Private windows have only the field. Thanks to [ethdev279](https://github.com/ethdev279). ([#1035](https://github.com/ZigaoWang/zigzag/issues/1035))
 - Use Look Up on a web link, with a force click or a three-finger tap as your Mac’s trackpad settings have it, to preview its page beside the link. Click the preview to open it in a tab. In Settings › Zigzag Mini, Link preview can show it in a Mini over the page or in a Mini window instead, and Clicking a preview can let you use the page right there. Choose Off there to keep the Mac’s own preview. Thanks to [ghostflyby](https://github.com/ghostflyby). ([#1047](https://github.com/ZigaoWang/zigzag/pull/1047))
 - Settings › Sidebar has Space names, on as before: turn it off and the space's name goes from above your tabs, and the tabs move up. Right-click an empty part of the sidebar to hide or sort the pinned tabs then. ([#1051](https://github.com/ZigaoWang/zigzag/issues/1051))
+- ⌘-click and ⇧-click now pick tab groups along with individual tabs in the sidebar. Drag a group to another window and it keeps its name, tab order and nesting. Thanks to [datarip](https://github.com/datarip). ([#1071](https://github.com/ZigaoWang/zigzag/pull/1071))
+- Turn on “⌘1–⌘9 count only open tabs” in Settings › Tabs to skip unopened favorites and pinned pages. ([#1073](https://github.com/ZigaoWang/zigzag/issues/1073))
+- New Split View (⌃⇧=) now opens the command bar right where your next page will appear. ([#1055](https://github.com/ZigaoWang/zigzag/issues/1055))
+- “Pin and Close Group” saves a tab group as a pinned folder and closes its tabs. Choose “Unpin Group” on the folder to bring them back. ([#1074](https://github.com/ZigaoWang/zigzag/issues/1074))
+- Right-click a tab and choose “Suspend Other Tabs” to put background tabs in this space to sleep. Hover over a loaded background tab in the sidebar to see its estimated memory use. ([#1075](https://github.com/ZigaoWang/zigzag/issues/1075))
+- Drag the sidebar narrower and keep the start of each tab title visible. Drag a little further for icons only.
 
 ### Changed
 - Dragging pinned pages and folders in the sidebar lands exactly where the line shows. Let go just under an open folder's name and the row goes in at its top; below its last row, move a step right to stay inside. A shut folder opens when you hold a drag on it, the list scrolls as you near its top or bottom, an empty folder keeps its place, and one ⌘Z undoes a move. Thanks to [datarip](https://github.com/datarip). ([#729](https://github.com/ZigaoWang/zigzag/pull/729))
@@ -881,6 +874,23 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - A browser window an extension opens has the size and place the extension asks for, as its small windows already did. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - With nothing pinned yet, dragging a tab above New Tab shows the line where it will be pinned. Before, it was pinned there with no sign of it. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - Print… and Export as PDF… no longer make Zigzag quit unexpectedly as the page finishes printing or saving. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Switching desktops with a video floating no longer brings Zigzag’s full-screen window along. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1033](https://github.com/ZigaoWang/zigzag/issues/1033))
+- If a video moves to the mini player just as its tab is about to sleep, the tab now stays awake and the video keeps playing. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- You can now click × repeatedly in the sidebar to close tabs one after another without moving the pointer. ([#1063](https://github.com/ZigaoWang/zigzag/issues/1063))
+- With the address bar on Autohide, the bar now moves as part of the page: it slides in at the page's very top instead of jumping in, goes down with a page you pull past its top, and the page no longer jumps at its end. The Bookmarks Bar slides along with it. ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- In Split View with the address bar on Autohide, a page that loads in the pane you aren't in has its bar back. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Using Back or Forward to revisit an error page no longer clears your Forward history when WebKit has to reload the page. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- In full screen, Esc that a page uses for itself, like closing a preview on Reddit, no longer also leaves full screen. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1013](https://github.com/ZigaoWang/zigzag/issues/1013))
+- Moving the pointer over links on busy pages like YouTube is smoother. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- The sidebar from the screen edge no longer brings the browser window forward over the app you're in. Only a click or something you choose does, or a page you close there that asks “Leave this page?”. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1015](https://github.com/ZigaoWang/zigzag/issues/1015))
+- The loading card now stays hidden until the page’s dialog has faded out. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- With Direct selected, search suggestions and other profile requests now bypass your Mac’s proxy. If Zigzag can’t start its local tunnel, those requests fail. If a site’s address can’t be resolved in Direct mode, Zigzag no longer sends its name to your Mac’s proxy for another try. ([#1025](https://github.com/ZigaoWang/zigzag/issues/1025))
+- For extensions with a background worker, updates that need no new permissions now take effect when you next open Zigzag. This keeps popups and autofill on the same version as the worker. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Restoring a history-only backup to existing profiles no longer refreshes the sidebar. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Long lists on the Bookmarks page no longer jump as site icons load. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- If closing a tab would wake a sleeping neighbor, Zigzag now returns to a recent tab that’s still running in the same space when possible. ([#1076](https://github.com/ZigaoWang/zigzag/issues/1076))
+- Websites embedded in an extension’s side panel can now message the extension if it allows them to. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- Fixed a crash when Zigzag redrew a window while printing or saving a PDF. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 
 ## [1.0.1] - 2026-12-20
 
