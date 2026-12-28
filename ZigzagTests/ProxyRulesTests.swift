@@ -612,10 +612,12 @@ struct ProfileProxyTests {
         // Connected directly: no such address, so no page, and the proxy never heard of it.
         for secureDNS in [SecureDNSSetting(), SecureDNSSetting(mode: .custom, custom: "https://127.0.0.1:9/dns-query")] {
             ProxySettings.setSecureDNS(secureDNS, for: profile)
+            // Nothing answers there, which a Mac with an encrypted DNS of its own never finds out.
+            let isDown = if secureDNS.mode == .off { false } else { await Self.asksTheServerNamed.value }
             for scheme in ["http", "https"] {
                 let url = URL(string: "\(scheme)://\(scheme)-\(secureDNS.mode).\(domain)/")!
                 #expect(try await title(loading: url, in: store) != "through")
-                #expect(ProxyCheck.route(for: url, in: store) == nil)
+                #expect(ProxyCheck.route(for: url, in: store) == (isDown ? .secureDNS(server: "127.0.0.1") : nil))
             }
         }
         #expect(mac.requests.filter { !$0.contains("control.") } == [])
