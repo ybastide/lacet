@@ -523,3 +523,5 @@
   Test: PickedRowsToCardGridsTests.pickedTabsLandOnAnotherWindowsTileRow
   Test: PickedRowsToCardGridsTests.pickedPinnedRowsLandOnAnotherWindowsTileRow
   Test: PickedRowsToCardGridsTests.aPickedSetOnAnotherWindowsTileRowTakesOneUndo
+- The set was every tab its window had, so that window closed → ⌘Z opens a window where it was, with the tabs in their order.
+  Test: PickedRowsToCardGridsTests.undoReopensAWindowThatTheMoveEmptied

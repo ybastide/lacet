@@ -61,6 +61,45 @@ struct PickedRowsToCardGridsTests {
         }
     }
 
+    @Test func undoReopensAWindowThatTheMoveEmptied() async throws {
+        let before = Library.shared.snapshot
+        let earlier = Set(WindowManager.shared.controllers.map(ObjectIdentifier.init))
+        let space = Library.shared.spaces[0].id
+        let source = WindowManager.shared.newWindow(spaceID: space, showCommandBar: false, placement: .behind)
+        let target = WindowManager.shared.newWindow(spaceID: space, showCommandBar: false, placement: .behind)
+        defer {
+            for controller in WindowManager.shared.controllers where !earlier.contains(ObjectIdentifier(controller)) {
+                controller.window?.close()
+            }
+            WindowManager.shared.forgetClosedForTesting()
+            Library.shared.restore(before)
+        }
+        try #require(source.tabManager.store !== target.tabManager.store)
+        let one = tab("One", "one", in: space, of: source.tabManager)
+        let two = tab("Two", "two", in: space, of: source.tabManager)
+        _ = tab("Stays", "stays", in: space, of: target.tabManager)
+        try #require(source.tabManager.allTabs.count == 2)
+        let frame = try #require(source.window?.frame)
+        target.sidebar.favorites.isDropTarget = true
+        target.sidebar.favorites.debugSetDrop(0)
+        #expect(target.listFavoritePickedInWindow([.tab(one.id), .tab(two.id)], from: source))
+        for _ in 0..<100 where !source.windowClosed { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(source.windowClosed, "a window left with no tabs closes")
+        try await Task.sleep(for: .milliseconds(100))
+
+        try #require(target.sidebarUndo.canUndo)
+        target.sidebarUndo.undo()
+
+        let reopened = try #require(WindowManager.shared.controllers.first {
+            !$0.windowClosed && $0 !== target && !earlier.contains(ObjectIdentifier($0))
+        })
+        #expect(titles(reopened.tabManager) == ["One", "Two"])
+        #expect(reopened.tabManager.tab(with: one.id) === one && !one.isClosed)
+        #expect(reopened.window?.frame == frame)
+        #expect(titles(target.tabManager) == ["Stays"])
+        #expect(Library.shared.snapshot == before)
+    }
+
     @Test func pickedTabsLandOnAnotherWindowsTileRow() throws {
         try withLibrary {
             let saved = SidebarView.pinnedTabsAsTiles
