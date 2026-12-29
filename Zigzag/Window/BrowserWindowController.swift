@@ -1200,6 +1200,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private func performCardSetUndoably(name: String, source: BrowserWindowController,
                                        movedTabs: [MovedCardTab] = [], _ change: () -> Void) {
         let before = CardSetState(library: Library.shared.snapshot, target: tabManager.arrangement, source: source.tabManager.arrangement)
+        let sharesTabs = tabManager.store === source.tabManager.store
+        let home = source.notedMoveHome()
         let wasTarget = isInPageChange, wasSource = source.isInPageChange
         isInPageChange = true
         source.isInPageChange = true
@@ -1215,23 +1217,26 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             controller.sidebarUndo.registerUndo(withTarget: controller) { target in
                 guard !token.used else { return }
                 guard target.libraryUnchanged(since: after.library) else { return }
+                var source = home.window.flatMap { $0.windowClosed ? nil : $0 }
                 guard self.tabManager.isUnchanged(since: after.target),
-                      source.tabManager.isUnchanged(since: after.source) else {
+                      source?.tabManager.isUnchanged(since: after.source) ?? true else {
                     target.sayTabsChanged()
                     return
                 }
                 token.used = true
                 Library.shared.restore(before.library, undoing: after.library)
                 // A tab that changed windows comes back first: restoring the target would otherwise close it.
-                for moved in movedTabs
-                where self.tabManager.tab(with: moved.tab.id) === moved.tab
-                    && source.tabManager.tab(with: moved.tab.id) !== moved.tab {
-                    source.receiveRows([moved.tab], from: self, at: moved.index, in: moved.space)
+                let returning = sharesTabs ? [] : movedTabs.filter {
+                    self.tabManager.tab(with: $0.tab.id) === $0.tab && source?.tabManager.tab(with: $0.tab.id) !== $0.tab
+                }
+                if !returning.isEmpty { source = Self.reopened(home) }
+                for moved in returning {
+                    source?.receiveRows([moved.tab], from: self, at: moved.index, in: moved.space)
                 }
                 self.tabManager.restore(before.target, undoing: after.target)
-                source.tabManager.restore(before.source, undoing: after.source)
+                source?.tabManager.restore(before.source, undoing: after.source)
                 self.clearCardPick()
-                source.clearCardPick()
+                source?.clearCardPick()
                 target.sidebarUndo.setActionName(name)
             }
             controller.sidebarUndo.setActionName(name)
@@ -6649,10 +6654,7 @@ extension BrowserWindowController: SidebarDelegate {
             return
         }
         let left = TabManager.Left()
-        let home = moveHome
-        home.window = self
-        home.frame = window?.frame
-        home.space = tabManager.currentSpaceID
+        let home = notedMoveHome()
         // Each in at the same place, last first, so they keep their order.
         transfer(moving.reversed().map { ($0, index) }, to: target, alone: alone, joining: group, whole: whole.flatMap(tabManager.group), noting: left)
         // The first is the one on screen there, whatever came in after it.
@@ -6663,17 +6665,7 @@ extension BrowserWindowController: SidebarDelegate {
         let folds = target.nestedFoldStates(Set(movedIDs))
         target.sidebarUndo.registerUndo(withTarget: target) { target in
             guard target.tabManager.has(anyOf: left) else { return }
-            // Its window closed when they left: they come back in a window where it was, and so do tabs a later ⌘Z
-            // sends back to it.
-            let source: BrowserWindowController
-            if let open = home.window, !open.windowClosed {
-                source = open
-            } else {
-                source = WindowManager.shared.newWindow(spaceID: home.space, showCommandBar: false)
-                if let frame = home.frame { source.window?.setFrame(frame, display: true) }
-                source.moveHome = home
-                home.window = source
-            }
+            let source = Self.reopened(home)
             // Closing and reopening a moved page gives it a new id. Redo follows the pages that actually came back.
             let returning = movedIDs.compactMap { target.tabManager.tabNow($0) }.filter { $0.bookmarkID == nil }.map(\.id)
             source.tabManager.takeBack(left, from: target.tabManager, playing: target.playingUnfolded, landed: target.landed)
@@ -6696,6 +6688,25 @@ extension BrowserWindowController: SidebarDelegate {
             target?.movedTabFoldsUnchanged(folds) ?? true
         }
         closeIfEmptied()
+    }
+
+    /// This window as it is before tabs leave it, for the ⌘Z that brings them back.
+    private func notedMoveHome() -> MoveHome {
+        moveHome.window = self
+        moveHome.frame = window?.frame
+        moveHome.space = tabManager.currentSpaceID
+        return moveHome
+    }
+
+    /// The window tabs left. If it closed since, they come back in a window where it was, and so do tabs a later ⌘Z
+    /// sends back to it.
+    private static func reopened(_ home: MoveHome) -> BrowserWindowController {
+        if let open = home.window, !open.windowClosed { return open }
+        let window = WindowManager.shared.newWindow(spaceID: home.space, showCommandBar: false)
+        if let frame = home.frame { window.window?.setFrame(frame, display: true) }
+        window.moveHome = home
+        home.window = window
+        return window
     }
 
     /// As in takeBack, a reopened tab counts under its new id and a page no longer here stays where it went.
