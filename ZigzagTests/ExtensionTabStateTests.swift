@@ -271,6 +271,42 @@ struct ExtensionTabStateTests {
         #expect(tab.autoDiscardable)
     }
 
+    @Test func aPendingDiscardRespectsChangesToThePage() throws {
+        guard #available(macOS 15.4, *) else { return }
+        let name = "PendingDiscard-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        let saved = (KeepAwake.defaults, SitePermissions.defaults)
+        KeepAwake.defaults = defaults
+        SitePermissions.defaults = defaults
+        defer {
+            (KeepAwake.defaults, SitePermissions.defaults) = saved
+            defaults.removeScratchSuite(name)
+        }
+        let tab = Tab(url: nil, spaceID: Library.shared.spaces[0].id)
+        defer { tab.close() }
+        tab.debugShow(URL(string: "https://video.example.com/one")!)
+        let automatic = BridgeTabState.discardEligibility(for: tab, automatic: true)
+        let named = BridgeTabState.discardEligibility(for: tab, automatic: false)
+        #expect(automatic(tab))
+        tab.autoDiscardable = false
+        #expect(!automatic(tab))
+        #expect(named(tab))
+        KeepAwake.set(true, for: tab.url)
+        #expect(!named(tab))
+        KeepAwake.set(false, for: tab.url)
+        #expect(named(tab))
+        tab.lastSeen += 1
+        #expect(!named(tab))
+        let beforeNavigation = BridgeTabState.discardEligibility(for: tab, automatic: false)
+        #expect(beforeNavigation(tab))
+        tab.debugShow(URL(string: "https://video.example.com/two")!)
+        #expect(!beforeNavigation(tab))
+        let beforePermission = BridgeTabState.discardEligibility(for: tab, automatic: false)
+        #expect(beforePermission(tab))
+        SitePermissions.setNotifications(true, origin: "https://video.example.com", profile: tab.profile.id)
+        #expect(!beforePermission(tab))
+    }
+
     @Test func aProtectedTabCanStillBeDiscardedByName() async throws {
         guard #available(macOS 15.4, *) else { return }
         try await world(.chromium) { page, _, tabs, _, _ in
@@ -507,6 +543,23 @@ struct ExtensionTabStateTests {
             host.performAction(button, tab: tabs[3], in: controller)
             #expect(await until { host.isPopupShown(for: button.id) })
             #expect(try await run("return localStorage.loads", in: page) == #""1""#)
+        }
+    }
+
+    @Test func reloadingAnExtensionGivesItsNewWorkerAFreshWake() async throws {
+        guard #available(macOS 15.4, *) else { return }
+        try await world(.chromium, background: "browser.runtime.onMessage.addListener(() => {});") { _, _, _, context, profile in
+            let host = profile.extensions, id = context.uniqueIdentifier
+            let now = Date()
+            #expect(host.storms.wakeBackground(id, now: now))
+            #expect(!host.storms.wakeBackground(id, now: now.addingTimeInterval(1)))
+            host.unload(id, startingAgain: true)
+            #expect(!host.storms.wakeBackground(id, now: now.addingTimeInterval(2)))
+            let loaded = await host.loadAgain(id)
+            let replacement = try #require(loaded)
+            #expect(replacement !== context)
+            #expect(host.storms.wakeBackground(id, now: now.addingTimeInterval(3)))
+            #expect(!host.storms.wakeBackground(id, now: now.addingTimeInterval(4)))
         }
     }
 

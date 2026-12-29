@@ -72,10 +72,29 @@ a real Chrome Web Store package that a few `CRXPackageTests` use (see [THIRD_PAR
 and `ZigzagTests/Fixtures/ublock-scriptlets.json`, uBlock Origin's scriptlets for one `AdFiltersTests` test. Without
 them those tests are skipped and everything else runs. Don't commit them.
 
+## Swift formatting
+
+Run `scripts/check-swift-format.sh` from the repository root before pushing. CI runs the same check with
+Xcode 27.2 before building. The first phase covers `ZigzagCLI`, `ZigzagImageDecoder`, `ZigzagPDFRenderer`,
+`ZigzagWebApp` and Swift files in `scripts`. Keep the surrounding style in `Zigzag` and `ZigzagTests`.
+
+To fix a reported file, run `xcrun swift-format format --in-place ZigzagCLI/main.swift` with its path.
+Review the diff and rerun the check. We use four spaces and a 160-column limit. The empty `rules` map
+keeps the layout checks and leaves changes to declarations and access control to code review.
+
+To skip formatting commits in local blame output, run `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
+
 ## Code style
 
 - **Match the surrounding code.** Read the file you're changing and follow its naming, structure and comments.
   A code comment is one short, factual line, and only where the code doesn't say it already.
+- **New Swift code.** Prefer Swift value types where they fit, such as `Codable` for a fixed file format.
+  Keep conversions close to the AppKit or WebKit call that needs them. Leave unrelated cleanup for a separate change.
+- **Concurrency.** Prefer structured concurrency for work that can run asynchronously. Keep blocking waits
+  off the main actor and never hold a lock across `await`. Preserve callback order when AppKit or WebKit needs
+  an immediate answer. Cover changes to cancellation or timing with Swift Testing.
+- **Deployment target.** Check the target in `project.yml` before adding an availability check.
+  Skip the check if every supported system has the API.
 - **Zigzag's own drawn controls.** New UI uses the controls in `Zigzag/Design` (`Controls.swift`,
   `ConfirmSheet.swift` and friends) and the values in `Tokens.swift` for spacing, type, color and motion, not
   stock AppKit buttons, alerts or sheets.

@@ -396,6 +396,31 @@ struct PasskeyRequestsTests {
         #expect(try await run("await soon(); return [...__calls[1].options.publicKey.allowCredentials[0].id].join('.')", in: webView) == "1.2.3")
     }
 
+    @Test func aSecondClickFindsALatePasskeyRequest() async throws {
+        let webView = await page("<input autocomplete='username webauthn'>")
+        let origin = try #require(Origin(URL(string: "https://example.com/")))
+        let saved = SavedPasskey(name: "sam", relyingParty: origin.host, credentialID: Data([1, 2, 3]))
+        let system = FakePasskeys(access: .allowed, saved: [saved])
+        let suggestions = PasskeySuggestions(system: system)
+        let menu = AutofillMenu(items: [.missing, .systemPasswords], origin: origin)
+        #expect(await menu.addingLatePasskeys(in: webView, origin: origin, suggestions: suggestions) == nil)
+        #expect(system.askedFor.isEmpty)
+
+        _ = try await run("waiting(); return ''", in: webView)
+        let update = await menu.addingLatePasskeys(in: webView, origin: origin, suggestions: suggestions)
+        let items = try #require(update)
+        guard items.count == 2, case .passkey(let listed) = items[0], case .systemPasswords = items[1] else {
+            Issue.record("Expected the passkey in place of the missing-password hint, followed by Passwords…")
+            return
+        }
+        #expect(listed == saved)
+        let refreshed = AutofillMenu(items: items, origin: origin)
+        #expect(await refreshed.addingLatePasskeys(in: webView, origin: origin, suggestions: suggestions) == nil)
+        menu.move(-1)
+        #expect(await menu.addingLatePasskeys(in: webView, origin: origin, suggestions: suggestions) == nil)
+        #expect(system.askedFor == [origin.host])
+    }
+
     /// A page asking for another site's passkeys is shown none, and macOS isn't asked.
     @Test func aPageCantListAnotherSitesPasskeys() async throws {
         let webView = await page(at: "https://example.com/")
@@ -444,11 +469,26 @@ struct PasskeySuggestionsTests {
             switch item {
             case .passkey(let passkey): "passkey " + passkey.name
             case .allowPasskeys: "allow"
+            case .contact: "contact"
             case .login(let login): login.username
             case .systemPasswords: "system"
             default: "other"
             }
         }
+    }
+
+    @Test func aPhoneFieldCanOfferPasskeysEvenWithContactFillingOff() async {
+        let saved = SavedPasskey(name: "Sam", relyingParty: "example.com", credentialID: Data([1]))
+        let rows = await PasskeySuggestions(system: FakePasskeys(access: .allowed, saved: [saved])).items(for: offer)
+        #expect(names(Autofill.formItems(passkeys: rows, offerContact: true)) == ["passkey Sam", "contact"])
+        #expect(names(Autofill.formItems(passkeys: rows, offerContact: false)) == ["passkey Sam"])
+        #expect(names(Autofill.formItems(passkeys: [.allowPasskeys], offerContact: true)) == ["allow", "contact"])
+        #expect(names(Autofill.formItems(passkeys: [], offerContact: true)) == ["contact"])
+        #expect(Autofill.formItems(passkeys: [], offerContact: false).isEmpty)
+        let many = Array(repeating: AutofillMenu.Item.passkey(saved), count: AutofillMenu.maxRows)
+        let menu = Autofill.formItems(passkeys: many, offerContact: true)
+        #expect(menu.count == AutofillMenu.maxRows)
+        #expect(names(menu).last == "contact")
     }
 
     /// Never asked by itself: until you pick the row, the menu offers to ask, and macOS hears nothing.

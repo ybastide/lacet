@@ -184,28 +184,39 @@ enum WebKitSetup {
            !configuration.userContentController.userScripts.contains(BridgeTabCapture.routesScript) {
             configuration.userContentController.addUserScript(BridgeTabCapture.routesScript)
         }
+        // Per-site third-party cookie choices: strict rules and the script that takes document.cookie away from
+        // third-party frames where all cookies are blocked. After Zigzag's own scripts, which are only added once.
+        SiteCookiePolicy.attach(to: configuration, profile: profile.id)
     }
 
     /// WebKit's tracking prevention keeps cookies from any site embedded in another, as Safari does by default. That
     /// breaks sign-ins that check quietly in a hidden frame: Teams' Assignments asks Microsoft's sign-in page whether
     /// you're signed in, hears no, and its Continue gives up without opening anything. Chrome and Arc send them, and
-    /// so does Zigzag; the content blocker still stops trackers loading at all. Each store has its own setting, so
-    /// each profile's is told once, when the profile is made. Private windows keep their own store, untouched.
-    static func allowCrossSiteCookies(in store: WKWebsiteDataStore) {
-        // Not public API, but how Safari's own "Prevent cross-site tracking" switch is made.
+    /// so does Zigzag. Tracking prevention stays on: third-party cookies are blocked on a site until you've used it,
+    /// and on sites you have used WebKit's own list still blocks known trackers. CFNetwork's cookie jar would drop a
+    /// sign-in frame's first cookie from a site it has none for yet, so it takes those; without that, the artifact a
+    /// site loads in a frame says the browser isn't supported. The trade-off is that on a site you've used, a
+    /// third-party frame not yet classified can set a cookie even if its site was never opened on its own. The
+    /// content blocker still stops trackers loading at all. Each store has its own setting, so each profile's is told
+    /// once, when the profile is made. A site can override this in Site Controls or Settings › Privacy › Sites
+    /// (`SiteCookiePolicy`); private windows keep their own store, untouched.
+    static func scopeCrossSiteCookies(in store: WKWebsiteDataStore) {
+        // Not public API, but how Safari's own "Prevent cross-site tracking" switch is made. On, as WebKit starts
+        // it: the blocking below is only applied while statistics are on.
         let statistics = NSSelectorFromString("_setResourceLoadStatisticsEnabled:")
         if store.responds(to: statistics) {
             typealias SetEnabled = @convention(c) (AnyObject, Selector, Bool) -> Void
-            unsafeBitCast(store.method(for: statistics), to: SetEnabled.self)(store, statistics, false)
+            unsafeBitCast(store.method(for: statistics), to: SetEnabled.self)(store, statistics, true)
         }
+        guard WebKitPrivateAPI.supportsCookieExceptions else { return }
+        // Third-party cookies wait for the site's first user interaction; WebKit's per-site list decides after.
         let blocking = NSSelectorFromString("_setThirdPartyCookieBlockingMode:onlyOnSitesWithoutUserInteraction:completionHandler:")
         if store.responds(to: blocking) {
             typealias SetMode = @convention(c) (AnyObject, Selector, Bool, Bool, @escaping @convention(block) () -> Void) -> Void
-            unsafeBitCast(store.method(for: blocking), to: SetMode.self)(store, blocking, false, false) {}
+            unsafeBitCast(store.method(for: blocking), to: SetMode.self)(store, blocking, true, true) {}
         }
-        // With the two above alone, a site you've never opened on its own still gets no cookies when embedded:
-        // the store only takes cookies from sites it already has some for. Claude loads an artifact in a frame on
-        // such a site, which then says "This browser isn't supported". Every site's cookies are taken now.
+        // Which third-party cookies may be used is tracking prevention's decision; this only lets a permitted
+        // frame's first cookie be stored, which CFNetwork would otherwise drop for a site it has none for.
         let accept = NSSelectorFromString("_setCookieAcceptPolicy:completionHandler:")
         let cookies = store.httpCookieStore
         if cookies.responds(to: accept) {
@@ -420,7 +431,21 @@ final class ScrollMessages: NSObject, WKScriptMessageHandler {
       if (window.__zigzagScroll) return;
       window.__zigzagScroll = true;
       // The person's own input: a wheel, trackpad or finger, a scrolling key, or the scroll bar held.
-      let input = 0, keyInput = 0, pressed = false;
+      let input = 0, keyInput = 0, pressed = false, dragged = false;
+      const post = (message) => {
+        try { window.webkit.messageHandlers.\(messageName).postMessage(message); } catch (e) {}
+      };
+      // A scrollbar release needn't scroll the page. If the last movement is still queued,
+      // send the release after it in the same frame.
+      const release = () => {
+        pressed = false;
+        if (dragged && !pending) post({dragEnded: true});
+        dragged = false;
+      };
+      const reset = () => {
+        pending = null; last = null; pressed = dragged = false;
+        input = keyInput = 0;
+      };
       const mark = () => { input = Date.now(); };
       const markKey = () => { input = keyInput = Date.now(); };
       const keys = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
@@ -433,8 +458,9 @@ final class ScrollMessages: NSObject, WKScriptMessageHandler {
           const html = document.documentElement;
           if (event.isTrusted && (event.target === html || event.clientX >= html.clientWidth)) pressed = true;
         },
-        mouseup: () => { pressed = false; },
-        blur: () => { pressed = false; },
+        mouseup: (event) => { if (event.isTrusted) release(); },
+        blur: (event) => { if (event.isTrusted && event.target === window) release(); },
+        pagehide: reset,
       };
       const root = document.scrollingElement || document.documentElement;
       const y = () => Math.max(0, window.scrollY || root.scrollTop || 0);
@@ -460,6 +486,7 @@ final class ScrollMessages: NSObject, WKScriptMessageHandler {
           next.dy += pending.dy;
           next.trusted = next.trusted || pending.trusted;
           next.key = next.key || pending.key;
+          next.dragging = next.dragging || pending.dragging;
         }
         pending = next;
         if (frame) return;
@@ -468,7 +495,8 @@ final class ScrollMessages: NSObject, WKScriptMessageHandler {
           const out = pending;
           pending = null;
           if (!out) return;
-          try { window.webkit.messageHandlers.\(messageName).postMessage(out); } catch (e) {}
+          post(out);
+          if (out.dragging && !pressed) post({dragEnded: true});
         });
       };
       window.__zigzagScrollBy = (dy) => {
@@ -481,6 +509,7 @@ final class ScrollMessages: NSObject, WKScriptMessageHandler {
         // A page's own elements scroll inside it all the time; only the page itself moves the bar.
         if (target !== document && target !== document.documentElement && target !== root) return;
         // A key's smooth scroll runs on a little after the key, and a dragged scroll bar for as long as it's held.
+        if (pressed) dragged = true;
         report(pressed || Date.now() - input < 400);
       };
       // Listening only while the window's address bar is on Autohide: otherwise every wheel and scroll event of a
@@ -495,7 +524,7 @@ final class ScrollMessages: NSObject, WKScriptMessageHandler {
           value = !!value;
           if (value === on) return;
           on = value;
-          last = null; pending = null; pressed = false;
+          reset();
           for (const type in listeners) {
             if (on) window.addEventListener(type, listeners[type], options);
             else window.removeEventListener(type, listeners[type], options);
@@ -514,18 +543,24 @@ final class ScrollMessages: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == Self.messageName,
               let webView = message.webView as? BrowserWebView, let tab = webView.owner,
-              let body = message.body as? [String: Any], let y = (body["y"] as? NSNumber)?.doubleValue,
+              tab.webView === webView, let body = message.body as? [String: Any],
               let controller = webView.window?.windowController as? BrowserWindowController,
               let pane = controller.paneIndex(of: tab) else { return }
-        controller.pageScrolled(to: CGFloat(y), by: (body["dy"] as? NSNumber).map { CGFloat($0.doubleValue) },
+        if body["dragEnded"] as? Bool == true {
+            controller.scrollBarDragEnded(inPane: pane, tab: tab)
+            return
+        }
+        guard let y = (body["y"] as? NSNumber)?.doubleValue else { return }
+        // The page reports CSS pixels. Keep the bar and its saved scroll position in window points.
+        let scale = webView.pageZoom * webView.magnification
+        controller.pageScrolled(to: CGFloat(y) * scale, by: (body["dy"] as? NSNumber).map { CGFloat($0.doubleValue) * scale },
                                 trusted: (body["trusted"] as? Bool) ?? false,
                                 editing: (body["editing"] as? Bool) ?? false,
                                 dragging: (body["dragging"] as? Bool) ?? false,
                                 key: (body["key"] as? Bool) ?? false,
                                 inPane: pane, tab: tab)
-        // The page counts in its own pixels, the bar in points.
         let over = CGFloat((body["over"] as? NSNumber)?.doubleValue ?? 0)
-        controller.pageBounced(by: over * webView.pageZoom * webView.magnification)
+        controller.pageBounced(by: over * scale)
     }
 }
 
@@ -594,12 +629,22 @@ final class PageErrors: NSObject, WKScriptMessageHandler {
       window.addEventListener('error', (e) => { if (e.message) post('error', e.message + where(e.filename, e.lineno)); });
       window.addEventListener('unhandledrejection', (e) => post('rejection', (e.reason && (e.reason.message || e.reason.name)) || e.reason));
       const failed = new Set();
+      // A cross-origin script can fail without a visible HTTP status. Its error doesn't bubble.
+      window.addEventListener('error', e => {
+        if (sent >= 8 || !e.isTrusted || !(e.target instanceof HTMLScriptElement)) return;
+        try {
+          const url = new URL(e.target.src);
+          if (!/^https?:$/.test(url.protocol) || failed.has(url.host)) return;
+          failed.add(url.host);
+          post('http', 'Script from ' + url.host);
+        } catch (e) {}
+      }, true);
       try {
         new PerformanceObserver((list) => {
           for (const entry of list.getEntries()) {
             if (entry.responseStatus >= 500 || entry.responseStatus === 401 || entry.responseStatus === 403) {
               let host = ''; try { host = new URL(entry.name).host; } catch (e) {}
-              const key = entry.responseStatus + host;
+              const key = entry.responseStatus + ' ' + host;
               if (!failed.has(key)) { failed.add(key); post('http', entry.responseStatus + ' from ' + host); }
             }
           }
@@ -674,12 +719,11 @@ final class PageErrors: NSObject, WKScriptMessageHandler {
         return "\"\(line)\""
     }
 
-    /// "503 from example.com" as a page reports a failed request, or nil for anything else: the status and host are
-    /// all it may say.
+    /// Only a status or the word "Script" and a host. A missing script may have no status the page can read.
     static func requestNote(_ text: String) -> String? {
         let parts = text.split(separator: " ", omittingEmptySubsequences: false)
-        guard parts.count == 3, parts[1] == "from", [401, 403].contains(Int(parts[0]) ?? 0) || (500..<600).contains(Int(parts[0]) ?? 0),
-              parts[2].count <= 253, parts[2].allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || ".-:[]".contains($0)) }) else { return nil }
+        guard parts.count == 3, parts[1] == "from", parts[0] == "Script" || [401, 403].contains(Int(parts[0]) ?? 0) || (500..<600).contains(Int(parts[0]) ?? 0),
+              !parts[2].isEmpty, parts[2].count <= 253, parts[2].allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || ".-:[]".contains($0)) }) else { return nil }
         return text
     }
 
@@ -727,6 +771,8 @@ final class ExtensionPageErrors: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard ExtensionOrigin.isExtensionScheme(message.frameInfo.securityOrigin.protocol), let text = message.body as? String else { return }
+        let isPrivate = !(message.webView?.configuration.websiteDataStore.isPersistent ?? true)
+        DebugRecording.record(.extensionPageError, isPrivate: isPrivate)
         ExtensionLog.write("page \(message.frameInfo.securityOrigin.host.prefix(8)) \(text)")
     }
 }

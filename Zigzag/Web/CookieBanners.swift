@@ -165,17 +165,70 @@ enum CookieBanners {
     /// The messages from Autoconsent that Zigzag answers or hears. Its `report`s, sent at every step, aren't sent on.
     static let heard: Set<String> = ["init", "eval", "popupFound", "optOutResult", "autoconsentDone"]
 
-    /// Autoconsent's wait between looks for a pop-up, in ms; a look due while the page scrolls waits until it has
-    /// been still for `stillMS`.
-    static let lookAgainMS = 500
+    /// Give scrolling and typing a short head start without indefinitely delaying a late banner.
     static let stillMS = 250
     static let longestWaitMS = 3000
+
+    /// Autoconsent retries hundreds of selectors after a mutation. Editing a message alone
+    /// cannot surface a banner elsewhere. Keep the same one-minute timeout as waitForMutation.
+    static let bannerChange = """
+    const waitForBannerChange = () => new Promise((resolve, reject) => {
+      const observer = new MutationObserver(records => {
+        const editor = document.activeElement;
+        if (editor && editor !== document.body && editor !== document.documentElement &&
+            editor.isContentEditable && records.every(record => editor.contains(record.target))) return;
+        clearTimeout(timer);
+        observer.disconnect();
+        resolve(true);
+      });
+      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true });
+      const timer = setTimeout(() => {
+        observer.disconnect();
+        reject(new Error('Timed out waiting for mutation'));
+      }, 60000);
+    });
+    """
+
+    static let bannerDetection = """
+    // Most retries start just after waitForQuiet returns. Keep yielding between
+    // groups for the rest of the retry window so the next key can get through.
+    const detectBanners = async (rules, detect) => {
+      if (rules.length <= 8 || performance.now() - lastInput >= \(longestWaitMS)) return Promise.all(rules.map(detect));
+      // A timer between batches can cost a second per batch in a background tab.
+      const {port1, port2} = new MessageChannel();
+      const pending = [];
+      try {
+        for (let i = 0; i < rules.length; i++) {
+          if (i && i % 8 === 0) {
+            await new Promise(resolve => {
+              port1.onmessage = resolve;
+              port2.postMessage(null);
+            });
+          }
+          pending.push(detect(rules[i]));
+        }
+      } finally {
+        port1.close();
+        port2.close();
+      }
+      return Promise.all(pending);
+    };
+    """
 
     /// Zigzag's side of the script: the two globals Autoconsent talks through (window.autoconsentSendMessage, which
     /// posts to Zigzag and hands its answer back to window.autoconsentReceiveMessage), set in Zigzag's own world, then
     /// Autoconsent itself, as it comes. Only in web pages' frames.
     static func source(engine: String) -> String {
         let heard = json(heard.sorted())
+        // The retry waits for both a timer and a DOM mutation. A keystroke can cause the mutation
+        // long after the timer fired. Pause at the retry itself, leaving other engine timers alone.
+        let retry = "return this.findCmp(retries - 1);"
+        // Only findCmp's wait. A known banner and individual rules still observe every change.
+        let detection = #"const mutationObserver = this.domActions.waitForMutation("html");"#
+        let scheduled = engine
+            .replacingOccurrences(of: detection, with: "const mutationObserver = waitForBannerChange();")
+            .replacingOccurrences(of: retry, with: "await waitForQuiet(); " + retry)
+            .replacingOccurrences(of: "await Promise.all(ruleGroup.map(runDetectCmp));", with: "await detectBanners(ruleGroup, runDetectCmp);")
         return scriptMark + """
         (function () {
           'use strict';
@@ -183,19 +236,24 @@ enum CookieBanners {
           const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.\(messageName);
           if (!handler) return;
           const heard = new Set(\(heard));
-          // Autoconsent looks again every half second while a page keeps changing, through all its rules: while you
-          // scroll, the next look waits until the page has been still a moment, for a few seconds at most.
-          let scrolledAt = -1e9;
-          addEventListener('scroll', () => { scrolledAt = performance.now(); }, { capture: true, passive: true });
-          const later = window.setTimeout.bind(window);
-          const setTimeout = (run, ms, ...rest) => {
-            if (ms !== \(lookAgainMS)) return later(run, ms, ...rest);
-            const until = performance.now() + \(longestWaitMS);
-            const due = () => {
-              const now = performance.now(), still = now - scrolledAt;
-              if (still < \(stillMS) && now < until) later(due, \(stillMS) - still); else run(...rest);
-            };
-            return later(due, ms);
+          \(bannerChange)
+          let lastActivity = -Infinity, lastInput = -Infinity;
+          const activity = event => {
+            if (!event.isTrusted) return;
+            lastActivity = performance.now();
+            if (event.type === 'input') lastInput = lastActivity;
+          };
+          for (const type of ['scroll', 'input']) {
+            addEventListener(type, activity, { capture: true, passive: true });
+          }
+          \(bannerDetection)
+          const waitForQuiet = async () => {
+            const deadline = performance.now() + \(longestWaitMS);
+            for (;;) {
+              const delay = Math.min(deadline, lastActivity + \(stillMS)) - performance.now();
+              if (delay <= 0) return;
+              await new Promise(resolve => setTimeout(resolve, delay));
+            }
           };
           window.autoconsentSendMessage = async (message) => {
             if (!message || !heard.has(message.type)) return;
@@ -205,7 +263,7 @@ enum CookieBanners {
               await window.autoconsentReceiveMessage(JSON.parse(reply));
             }
           };
-        \(engine)
+        \(scheduled)
         })();
         """
     }

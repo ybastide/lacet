@@ -9,7 +9,8 @@ Estas são as notas de versão do Zigzag em português do Brasil, traduzidas do 
 - Uma pasta dinâmica do GitHub com token de acesso agora é atualizada a cada 5 minutos. Antes, todas as pastas dinâmicas eram atualizadas a cada 30 minutos; os feeds e as pastas dinâmicas do GitHub sem token continuam assim, e o Modo de Pouca Energia continua limitando todas a uma vez por hora.
 - Uma página de uma pasta dinâmica que não está carregada agora tem um botão para tirá-la da pasta: clique uma vez no × de uma página para descarregá-la e outra vez para removê-la. Uma página que você removeu continua fora na próxima atualização da pasta.
 - Este fork agora se chama Lacet e tem seu próprio ícone, como a política de marcas do Zigzag pede aos forks. Os ajustes e os dados ficam em uma pasta própria, separados dos do Zigzag.
-- Agora você pode usar o AppleScript para criar e renomear grupos de abas, adicionar ou remover abas dos grupos e listar os grupos salvos sem abrir as páginas. ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- Você pode permitir que um site use a câmera, o microfone ou sua localização, envie notificações ou compartilhe a tela por um dia. Para revogar a permissão antes do prazo, abra Ajustes do site ou Ajustes › Privacidade › Permissões de sites. Agradecimentos a [Lakeland97](https://github.com/Lakeland97). ([#1018](https://github.com/ZigaoWang/zigzag/issues/1018))
+- Com Ajuda › Iniciar registro de diagnóstico (10 segundos), você pode salvar um breve registro do que o Zigzag fazia quando ocorreu um problema. O arquivo fica no Mac até você compartilhá-lo. Para anexá-lo ao relatório, arraste-o do Finder para o e-mail ou para a issue no GitHub. Agradecimentos a [Lakeland97](https://github.com/Lakeland97). ([#1042](https://github.com/ZigaoWang/zigzag/issues/1042))
 
 ### Corrigido
 - Apps de IA não podem mais enviar outros arquivos que guardam seus segredos, mesmo que você permitisse: arquivos `.env`, chaves privadas, histórico do shell, pastas de credenciais como `~/.aws` e `~/.config`, dados de gerenciadores de senhas, Mail, Mensagens e dados privados de outros apps. Antes, só as chaves, as chaves SSH e GPG, os dados do Zigzag e os perfis de outros navegadores eram retidos. Quando um app pede para enviar um único arquivo, a pergunta agora também mostra onde ele está, não só o nome.
@@ -19,9 +20,10 @@ Estas são as notas de versão do Zigzag em português do Brasil, traduzidas do 
 - Com “Navegação com teclado” ativada nos ajustes de Teclado do Mac, uma barra lateral recolhida em ícones agora continua recolhida quando a janela é aberta. Antes, ela podia aparecer sozinha sobre a página.
 - Com o bloqueio de anúncios desativado, o Zigzag não baixa mais as listas de filtros de anúncios. Antes ele as buscava e atualizava de qualquer forma; agora elas são baixadas quando você ativa o bloqueio de anúncios e param de ser atualizadas quando você o desativa.
 - Ajustes › Rede agora informa quando o DNS criptografado do próprio Mac, como a Retransmissão Privada do iCloud, busca os endereços no lugar do servidor de DNS seguro que você escolheu. Antes, o servidor escolhido aparecia mesmo nesse caso. O macOS sempre dá prioridade ao próprio DNS criptografado, e isso não mudou.
-- Se você desativar o bloqueio de anúncios enquanto uma página estiver carregando, o Zigzag não voltará a aplicar os filtros dessa página ao terminar o carregamento. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- Ao desfazer uma exclusão nos resultados de busca do histórico, você pode continuar navegando com as setas a partir da página selecionada. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- Ao voltar a um documento, você pode redefinir o zoom mesmo que a Visualização Rápida ainda esteja carregando o documento. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- A prevenção de rastreamento entre sites voltou a ficar ativa em todos os perfis. Em Ajustes do site, você pode permitir o login incorporado ou bloquear todos os cookies de terceiros para esse site. Agradecimentos a [Lakeland97](https://github.com/Lakeland97). ([#801](https://github.com/ZigaoWang/zigzag/issues/801))
+- Em tela cheia, os botões da janela ficam sobre a barra ou a página sem a faixa cinza. Se a barra de endereços estiver configurada para se ocultar automaticamente, ela aparece e desaparece junto com os botões. ([#1083](https://github.com/ZigaoWang/zigzag/issues/1083))
+- Se o WebKit interromper uma página enquanto você assiste a um vídeo, o Zigzag pode voltar para perto de onde você parou. O mesmo vídeo precisa estar pronto quando a página terminar de recarregar. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- Se você mudar de aba enquanto o Zigzag limpa os cookies, a aba selecionada não será mais recarregada.
 
 ## [1.1.0] - 2026-12-18
 
@@ -73,6 +75,8 @@ Estas são as notas de versão do Zigzag em português do Brasil, traduzidas do 
 - “Fixar e fechar grupo” salva o grupo como uma pasta fixada e fecha as abas. Para reabri-las, escolha “Desafixar grupo” no menu da pasta. ([#1074](https://github.com/ZigaoWang/zigzag/issues/1074))
 - Clique com o botão direito em uma aba e escolha “Suspender as outras abas” para suspender as abas em segundo plano neste espaço. Passe o cursor sobre uma aba em execução na barra lateral para ver uma estimativa do uso de memória. ([#1075](https://github.com/ZigaoWang/zigzag/issues/1075))
 - Agora você pode estreitar a barra lateral sem perder de vista o início do título de cada aba. Arraste um pouco mais para ver só os ícones.
+- Agora você pode usar o AppleScript para criar e renomear grupos de abas, adicionar ou remover abas dos grupos e listar os grupos salvos sem abrir as páginas. ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- Use ⌘-clique ou ⇧-clique para selecionar favoritos, blocos fixados e linhas da barra lateral juntos. Arraste a seleção para outra seção, janela, espaço ou perfil. Pressione ⌘Z uma vez para desfazer a mudança. Obrigado a [datarip](https://github.com/datarip). ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009), [#569](https://github.com/ZigaoWang/zigzag/issues/569))
 
 ### Alterado
 - Páginas fixadas e pastas arrastadas na barra lateral caem exatamente onde a linha mostra. Solte logo abaixo do nome de uma pasta aberta e a linha entra no topo dela; abaixo da última linha, um passo para a direita a mantém dentro. Uma pasta fechada abre quando você segura o arraste sobre ela, a lista rola perto da borda de cima ou de baixo, uma pasta vazia mantém seu lugar e um ⌘Z desfaz a mudança. Agradecimentos a [datarip](https://github.com/datarip). ([#729](https://github.com/ZigaoWang/zigzag/pull/729))
@@ -96,6 +100,7 @@ Estas são as notas de versão do Zigzag em português do Brasil, traduzidas do 
 - No fim do menu de senhas, abaixo de um campo de login, o link para suas senhas salvas agora se chama Gerenciar senhas. Antes se chamava Senhas, quase igual a Senhas… logo acima, que abre a lista do próprio Mac. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - O bloqueio de anúncios usa a EasyList, a EasyPrivacy e a EasyList China de 24 de dezembro. As anteriores eram de 8 de novembro. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - A folha de uma regra de download que envia para um serviço agora diz como o token entra nos parâmetros: {secret} é o que está no campo “Token”. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Quando os títulos das abas estão visíveis, a barra lateral mantém a largura escolhida ao passar o cursor. Ela ainda se expande quando só os ícones aparecem.
 
 ### Corrigido
 - Na barra lateral pela borda da tela, deixar o ponteiro sobre o bloco de uma aba fixada ou de um favorito agora traz a página para o lado da barra lateral, como na linha de uma aba. No bloco de um Split View ou de um grupo de blocos, vem a página da parte sob o ponteiro. Agradecimentos a [Lakeland97](https://github.com/Lakeland97) por relatar. ([#982](https://github.com/ZigaoWang/zigzag/issues/982))
@@ -890,6 +895,38 @@ Estas são as notas de versão do Zigzag em português do Brasil, traduzidas do 
 - Se fechar uma aba fosse reativar uma aba suspensa ao lado, o Zigzag agora volta, quando possível, a uma aba recente que ainda esteja em execução no mesmo espaço. ([#1076](https://github.com/ZigaoWang/zigzag/issues/1076))
 - Os sites incorporados ao painel lateral de uma extensão agora podem enviar mensagens a ela se a extensão permitir. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
 - Corrigida uma falha que podia fechar o Zigzag ao redesenhar uma janela durante a impressão ou ao salvar em PDF. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- “Descarregar página” agora descarrega um favorito ou uma página fixada em todas as janelas. Ao desfazer, a página só é recarregada na janela de origem. Obrigado a [datarip](https://github.com/datarip). ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009))
+- Se você desativar o bloqueio de anúncios enquanto uma página estiver carregando, o Zigzag não voltará a aplicar os filtros dessa página ao terminar o carregamento. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Ao desfazer uma exclusão nos resultados de busca do histórico, você pode continuar navegando com as setas a partir da página selecionada. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Ao voltar a um documento, você pode redefinir o zoom mesmo que a Visualização Rápida ainda esteja carregando o documento. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Em páginas com muitos vídeos, o Zigzag executa menos tarefas ao reproduzir um vídeo de novo ou silenciá-lo. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Os relatórios de problemas agora mostram quando uma extensão pediu para recarregar uma página visível. Incluem o nome do host do site e ignoram as abas privadas. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- Em janelas normais, as páginas no painel lateral de uma extensão agora podem receber uma resposta à primeira mensagem. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- Os campos de telefone compatíveis com chaves de acesso agora as mostram junto com os dados de contato. ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- Enquanto você digita, o Zigzag espera um pouco antes de procurar novamente avisos de cookies.
+- Ao fixar uma aba, a lista não mostra mais as pastas dinâmicas atualizadas por um feed. ([#1081](https://github.com/ZigaoWang/zigzag/issues/1081))
+- A barra de endereços acompanha melhor a rolagem em páginas com zoom e continua oculta se você rolar um pouco para cima. Ao deslizar de uma página de desenvolvimento local para uma visualização dividida, a barra de ferramentas de desenvolvedor não deixa mais um espaço vazio. ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- A barra de endereços mantém o fundo ao rolar além do topo da página. ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- Se outro vídeo entrar em tela cheia enquanto o modo Picture in Picture é fechado, a prévia na borda da tela mantém a página na janela original. A prévia na borda da tela espera o Picture in Picture fechar antes de mover o vídeo. Agradecemos a [Lakeland97](https://github.com/Lakeland97). ([#1017](https://github.com/ZigaoWang/zigzag/issues/1017))
+- Se um site pedir uma chave de acesso depois que as sugestões de login aparecerem, clique de novo no campo para ver suas chaves. ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- Se um app da web restaurado não iniciar em segundo plano, a janela dele vem para a frente assim que você o abre de novo.
+- Quando um clipe já detectado reproduz som, o Zigzag não procura fontes de áudio na página inteira outra vez. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Ao digitar uma mensagem, o Zigzag não volta a procurar avisos de cookies na página inteira.
+- Em conversas longas, a primeira letra após uma pausa aparece mais rápido enquanto o Zigzag procura avisos de cookies.
+- Um menu em outra janela não intercepta mais as teclas Return e Esc.
+- Se você voltar a uma aba ou ela reproduzir áudio pouco antes da suspensão, o Zigzag a manterá ativa. Isso também vale se você adicionar a aba aos favoritos, permitir notificações ou pedir ao Zigzag que mantenha o site ativo.
+- Se todos os vídeos de um feed estiverem pausados, o Zigzag não verificará mais cada um deles a cada rolagem. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Ao trocar de vídeo em um feed, o Zigzag não procura mais vídeos duas vezes em cada player. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Se você optar por baixar um arquivo no Zigzag, a mesma regra de download não voltará a perguntar sobre esse arquivo.
+- Se uma extensão iniciar um download antes que o arquivo recém-criado esteja disponível, o Zigzag tentará mais uma vez.
+- As extensões podem voltar a funcionar imediatamente se o relógio do Mac for atrasado.
+- Esc fecha a confirmação sem sair do PDF ou do modo de leitura.
+- Se você interromper o recarregamento e tentar de novo logo em seguida, o Zigzag pedirá confirmação novamente antes de reenviar o formulário.
+- Se você bloquear o WebRTC enquanto um pedido de permissão estiver aberto, clicar em Permitir nesse pedido não desfaz mais o bloqueio.
+- O bloqueio do WebRTC agora também vale para pop-ups abertos, mesmo depois de fechar a aba que os abriu.
+- Os pop-ups mantêm as permissões do perfil original quando você move a aba que os abriu para outro perfil.
+- Se uma extensão não iniciar, o Zigzag tenta mais uma vez quando o painel lateral precisar dela. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- Depois que uma aba é reativada, os botões Voltar e Avançar não recarregam mais a página se o player já tiver ido para o capítulo escolhido do vídeo ou podcast.
 
 ## [1.0.1] - 2026-12-20
 

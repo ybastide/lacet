@@ -304,11 +304,11 @@ struct CookieBannersTests {
     </body></html>
     """
 
-    private func page(_ html: String, at origin: String) async -> WKWebView {
+    private func page(_ html: String, at origin: String, attachEngine: Bool = true) async -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.inactiveSchedulingPolicy = .none
-        CookieBanners.attach(to: configuration.userContentController)
+        if attachEngine { CookieBanners.attach(to: configuration.userContentController) }
         let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
         let loading = Loading()
         webView.navigationDelegate = loading
@@ -342,6 +342,102 @@ struct CookieBannersTests {
             // Autoconsent's own world, not the page's: the page sees none of it.
             let seen = try await webView.callAsyncJavaScript("return typeof window.autoconsentSendMessage", arguments: [:], in: nil, contentWorld: .page) as? String
             #expect(seen == "undefined")
+        }
+    }
+
+    /// If an engine update changes the retry site, review the scheduling hook too.
+    @Test func onlyTheBannerDetectionRetryWaitsForQuiet() {
+        let engine = CookieBanners.resource("autoconsent.playwright", "js")
+        let source = CookieBanners.source(engine: engine)
+        #expect(source.components(separatedBy: "await waitForQuiet();").count == 2)
+        #expect(source.components(separatedBy: "const mutationObserver = waitForBannerChange();").count == 2)
+        #expect(source.components(separatedBy: "await detectBanners(ruleGroup, runDetectCmp);").count == 2)
+    }
+
+    @Test(arguments: [false, true])
+    func typingYieldsBetweenChecksAndStillWaitsForEveryRule(afterPause: Bool) async throws {
+        let view = await page("<!doctype html><body></body>", at: "https://editor.test", attachEngine: false)
+        let checks = try await view.callAsyncJavaScript("""
+            let lastInput = -Infinity;
+            \(CookieBanners.bannerDetection)
+            const rules = Array.from({length: 17}, (_, i) => i);
+            const seen = [];
+            const quiet = detectBanners(rules, i => seen.push(i));
+            const immediate = seen.length === rules.length;
+            await quiet;
+            seen.length = 0;
+            let release;
+            const slow = new Promise(resolve => { release = resolve; });
+            lastInput = performance.now() - \(afterPause ? CookieBanners.stillMS + 1 : 0);
+            const pending = detectBanners(rules, i => {
+              seen.push(i);
+              if (i === 16) release(0);
+              return i === 0 ? slow : i;
+            });
+            const yielded = seen.length > 0 && seen.length < rules.length;
+            const result = await Promise.race([pending, new Promise(resolve => setTimeout(() => resolve([]), 2000))]);
+            return [immediate, yielded, seen.join() === rules.join(), result.join() === rules.join()];
+            """, arguments: [:], in: nil, contentWorld: CookieBanners.world) as? [Bool]
+        #expect(checks == [true, true, true, true])
+    }
+
+    @Test func editingAndComposingWaitForAChangeOutsideTheEditor() async throws {
+        // Exercise just the observer. Starting the engine itself can also change the document.
+        let view = await page("<!doctype html><body><div contenteditable=true><p></p></div></body>", at: "https://editor.test", attachEngine: false)
+        let changes = try await view.callAsyncJavaScript("""
+            \(CookieBanners.bannerChange)
+            const editor = document.querySelector('[contenteditable]');
+            const line = editor.firstElementChild;
+            editor.focus();
+            if (document.activeElement !== editor) throw new Error("Editor did not receive focus");
+            let changed = false;
+            waitForBannerChange().then(() => { changed = true; });
+            const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+            line.append('a');
+            await flush();
+            const afterTyping = changed;
+            editor.dispatchEvent(new CompositionEvent('compositionstart'));
+            line.replaceChildren('中');
+            editor.setAttribute('data-length', '1');
+            await flush();
+            const duringComposition = changed;
+            editor.dispatchEvent(new CompositionEvent('compositionend', { data: '中' }));
+            // The same batch includes a change outside the editor.
+            line.append('文');
+            document.body.append(document.createElement('aside'));
+            await flush();
+            return [afterTyping, duringComposition, changed];
+            """, arguments: [:], in: nil, contentWorld: CookieBanners.world) as? [Bool]
+        #expect(changes == [false, false, true])
+    }
+
+    @Test func aLateBannerWaitsForTypingButNotForever() async throws {
+        try await withDefaults {
+            let site = "consent-\(UUID().uuidString.prefix(8).lowercased()).test"
+            let webView = await page("<!doctype html><body><div contenteditable=true></div></body>", at: "https://\(site)")
+            // Let the initial checks finish. The next change to the document wakes the retry.
+            try await Task.sleep(for: .seconds(5))
+            let edit = """
+            document.querySelector('[contenteditable]').focus();
+            document.execCommand('insertText', false, 'a');
+            """
+            let first = try await webView.callAsyncJavaScript("""
+                let typed = false;
+                document.addEventListener('input', event => { typed = event.isTrusted }, { once: true });
+                \(edit)
+                const box = new DOMParser().parseFromString(html, 'text/html').querySelector('.c-cookie-popup');
+                document.body.appendChild(document.importNode(box, true));
+                return typed;
+                """, arguments: ["html": Self.popup], in: nil, contentWorld: .page)
+            try #require(first as? Bool == true)
+            let start = ContinuousClock.now
+            while ContinuousClock.now - start < .seconds(8) {
+                try await Task.sleep(for: .milliseconds(60))
+                _ = try await webView.callAsyncJavaScript(edit, arguments: [:], in: nil, contentWorld: .page)
+                if try await answer(webView) != nil { break }
+            }
+            #expect(ContinuousClock.now - start >= .seconds(1))
+            #expect(try await answer(webView) == "refused")
         }
     }
 

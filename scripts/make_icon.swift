@@ -13,8 +13,9 @@ func squircle(_ rect: NSRect, exponent n: CGFloat = 5) -> NSBezierPath {
     for i in 0...720 {
         let t = CGFloat(i) / 720 * 2 * .pi
         let c = cos(t), s = sin(t)
-        let point = NSPoint(x: rect.midX + a * (c < 0 ? -1 : 1) * pow(abs(c), 2 / n),
-                            y: rect.midY + b * (s < 0 ? -1 : 1) * pow(abs(s), 2 / n))
+        let point = NSPoint(
+            x: rect.midX + a * (c < 0 ? -1 : 1) * pow(abs(c), 2 / n),
+            y: rect.midY + b * (s < 0 ? -1 : 1) * pow(abs(s), 2 / n))
         i == 0 ? path.move(to: point) : path.line(to: point)
     }
     path.close()
@@ -48,8 +49,9 @@ let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _
 
 let out = CommandLine.arguments[1]
 for px in [16, 32, 64, 128, 256, 512, 1024] {
-    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4,
-                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    let rep = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4,
+        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     NSGraphicsContext.current?.imageInterpolation = .high

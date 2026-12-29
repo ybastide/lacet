@@ -11,11 +11,101 @@ final class ExtensionSidePanelView: NSView, PageUndo, NSUserInterfaceValidations
     private let close = IconButton(symbol: "xmark", size: .compact, toolTip: String(localized: "Close Side Panel", comment: "Tooltip of the close button on an extension's side panel."))
     private let separator = CALayer()
     private(set) var webView: WKWebView?
+    private(set) var pendingURL: URL?
+    private var backgroundToken: SignalToken?
+    private var startupButton: TextButton?
+    private var startupLabel: Label?
+    /// The window reuses this view. Each page it shows is a new context for runtime.getContexts.
+    private(set) var contextID: String?
     /// The extension the panel belongs to.
     private(set) var extensionID: String?
     /// The tab (the extension's id for it) the panel was opened for, with options for that tab; nil for every tab.
     private(set) var tabID: Int?
     var onClose: (() -> Void)?
+
+    // WebKit needs a tab for the sending page before it delivers a frame's external message.
+    private final class FrameSender: NSObject, WKWebExtensionTab {
+        weak var owner: WKWebExtensionContext?
+        weak var page: WKWebView?
+
+        func webView(for context: WKWebExtensionContext) -> WKWebView? {
+            context === owner ? page : nil
+        }
+    }
+
+    private var sender: FrameSender?
+
+    // WebKit can open a frame before the extension has installed its message listeners.
+    func load(_ url: URL, after background: ExtensionBackgroundStart) {
+        stopWaiting()
+        pendingURL = url
+        guard let start = background.forPanel() else { openPendingPage(); return }
+        backgroundToken = start.observe { [weak self, weak page = webView, weak background] loaded in
+            guard let self, let page, self.webView === page, let background else { return }
+            if loaded {
+                self.openPendingPage()
+            } else {
+                self.backgroundToken = nil
+                self.showStartupAction(
+                    String(localized: "Couldn’t load this extension", comment: "Side panel when the extension background failed to start."),
+                    button: String(localized: "Try Again", comment: "Retry starting the extension for its side panel.")
+                ) { [weak background] panel in
+                    if let background { panel.load(url, after: background) }
+                }
+            }
+        }
+        // Only this attempt can offer an early open. A failure or retry drops its token.
+        Task { [weak self, weak token = backgroundToken] in
+            try await Task.sleep(for: .seconds(2))
+            guard let self, let token, self.backgroundToken === token else { return }
+            self.showStartupAction(
+                String(localized: "Loading…", comment: "An extension is still starting."),
+                button: String(localized: "Open", comment: "Open an extension panel while its background is still starting.")
+            ) { $0.openPendingPage() }
+        }
+    }
+
+    private func showStartupAction(_ message: String, button title: String, action: @escaping (ExtensionSidePanelView) -> Void) {
+        startupLabel?.removeFromSuperview()
+        startupButton?.removeFromSuperview()
+        let button = TextButton.form(title)
+        button.onClick = { [weak self, weak button] _ in
+            guard let self, let button, self.startupButton === button else { return }
+            action(self)
+        }
+        let label = Label(message, font: Tokens.Font.control(), color: Tokens.Color.textSecondary)
+        label.alignment = .center
+        label.wrapWhenLong()
+        startupLabel = label
+        addSubview(label)
+        startupButton = button
+        addSubview(button)
+        needsLayout = true
+    }
+
+    private func openPendingPage() {
+        guard let pendingURL else { return }
+        stopWaiting()
+        webView?.load(URLRequest(url: pendingURL))
+    }
+
+    private func stopWaiting() {
+        pendingURL = nil
+        backgroundToken = nil
+        startupLabel?.removeFromSuperview()
+        startupLabel = nil
+        startupButton?.removeFromSuperview()
+        startupButton = nil
+    }
+
+    func registerFrameSender(in context: WKWebExtensionContext) {
+        guard sender == nil, let webView else { return }
+        let sender = FrameSender()
+        sender.owner = context
+        sender.page = webView
+        self.sender = sender
+        context.didOpenTab(sender)
+    }
 
     let typingUndo = WindowUndoManager()
     override var undoManager: UndoManager? { typingUndo }
@@ -50,6 +140,7 @@ final class ExtensionSidePanelView: NSView, PageUndo, NSUserInterfaceValidations
     func show(_ webView: WKWebView, extensionID: String, name: String, image: NSImage?, tabID: Int? = nil) {
         removePage()
         self.webView = webView
+        contextID = UUID().uuidString
         self.extensionID = extensionID
         self.tabID = tabID
         title.stringValue = name
@@ -81,9 +172,15 @@ final class ExtensionSidePanelView: NSView, PageUndo, NSUserInterfaceValidations
     /// Its page goes: what it was asking answers "cancel".
     private func removePage() {
         guard let webView else { return }
+        stopWaiting()
+        if let sender {
+            self.sender = nil
+            sender.owner?.didCloseTab(sender, windowIsClosing: false)
+        }
         PageDialogSheet.cancel(for: webView)
         webView.removeFromSuperview()
         self.webView = nil
+        contextID = nil
         typingUndo.removeAllActions()
     }
 
@@ -97,7 +194,18 @@ final class ExtensionSidePanelView: NSView, PageUndo, NSUserInterfaceValidations
         let titleHeight = ceil(title.intrinsicContentSize.height)
         title.frame = NSRect(x: icon.frame.maxX + Tokens.Space.x2, y: (height - titleHeight) / 2, width: close.frame.minX - icon.frame.maxX - Tokens.Space.x3, height: titleHeight)
         Tokens.Motion.withoutAnimation { separator.frame = NSRect(x: 0, y: height - 1, width: bounds.width, height: 1) }
-        webView?.frame = NSRect(x: 0, y: height, width: bounds.width, height: max(0, bounds.height - height))
+        let content = NSRect(x: 0, y: height, width: bounds.width, height: max(0, bounds.height - height))
+        webView?.frame = content
+        if let startupButton, let loading = startupLabel {
+            let size = startupButton.intrinsicContentSize
+            let width = max(0, content.width - 2 * pad)
+            loading.fitLines(width)
+            let height = loading.height(forWidth: width)
+            let y = round(content.midY - (size.height + Tokens.Space.x3 + height) / 2)
+            loading.frame = NSRect(x: pad, y: y, width: width, height: height)
+            startupButton.frame = NSRect(x: round(content.midX - size.width / 2), y: loading.frame.maxY + Tokens.Space.x3,
+                                         width: size.width, height: size.height)
+        }
     }
 
     override func viewDidChangeEffectiveAppearance() {

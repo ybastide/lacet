@@ -77,8 +77,18 @@ struct WokenPageTests {
         let other = Tab(url: base.appendingPathComponent("other"), title: "Other", spaceID: space)
         manager.adopt([left, other], in: space)
         manager.select(left)
-        var controller = BrowserWindowController(tabManager: manager, frame: NSRect(x: -6000, y: 200, width: width, height: 900))
-        controller.window?.orderBack(nil)
+        func openWindow(for manager: TabManager) throws -> BrowserWindowController {
+            let frame = NSRect(x: -6000, y: 200, width: width, height: 900)
+            let controller = BrowserWindowController(tabManager: manager, frame: frame)
+            let window = try #require(controller.window as? BrowserWindow)
+            window.orderBack(nil)
+            // Ordering on a small display can shrink the page below the snapshot width.
+            window.isParked = true
+            window.setFrame(NSRect(origin: window.frame.origin, size: frame.size), display: true)
+            window.isParked = false
+            return controller
+        }
+        var controller = try openWindow(for: manager)
         defer {
             controller.window?.close()
             SnapshotStore.remove(left.id)
@@ -114,8 +124,7 @@ struct WokenPageTests {
             let beside = Tab(url: other.url, title: "Other", spaceID: space)
             manager.adopt([beside, tab], in: space)
             manager.select(beside)
-            controller = BrowserWindowController(tabManager: manager, frame: NSRect(x: -6000, y: 200, width: width, height: 900))
-            controller.window?.orderBack(nil)
+            controller = try openWindow(for: manager)
             #expect(await until { beside.pageShows })
         }
         let committed = tab.changed.observe { if $0 == .document { _ = restored.next() } }
@@ -218,6 +227,50 @@ struct WokenPageTests {
         try await Task.sleep(for: .milliseconds(300))
         // WebKit's word that it ended, in case ending it from here doesn't bring it.
         tab.webViewWebContentProcessDidTerminate(page)
+    }
+
+    /// Exercise the real message handler and reload with a deterministic media clock.
+    @Test func aVisibleStoppedPageGetsItsVideoPositionBackOnlyOnce() async throws {
+        let html = Self.longPage + "<video></video>"
+        try await leaving(typing: false, page: { _ in .html(html) }) { manager, tab, _ in
+            manager.select(tab)
+            let page = try #require(tab.webView)
+            try #require(await until { page.window != nil && !page.isLoading && tab.pageShows })
+            _ = try await page.evaluateJavaScript("window.__zigzagVideos.report()", in: nil, in: .defaultClient)
+            try #require(await until { PageVideos.shared.frames(in: page).contains { $0.isMain } })
+            let frame = try #require(PageVideos.shared.frames(in: page).first { $0.isMain })
+            let controller = page.configuration.userContentController
+            let clock = WKUserScript(source: """
+            Object.defineProperties(document.querySelector('video'), {
+              currentSrc: {value: 'https://example.org/movie'}, duration: {value: 120},
+              readyState: {value: 4}, currentTime: {value: 0, writable: true}
+            });
+            """, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient)
+            controller.addUserScript(clock)
+            defer { OwnScripts.remove(from: controller) { $0 === clock } }
+            _ = try await page.callAsyncJavaScript("""
+            window.webkit.messageHandlers.\(PageVideos.messageName).postMessage({
+              id, place: true, page: location.href, source: 'https://example.org/movie', time: 31, duration: 120
+            });
+            """, arguments: ["id": frame.id], in: nil, contentWorld: .defaultClient)
+            try #require(await until { PageVideos.shared.playbackPlace(in: page)?.time == 31 })
+            tab.webViewWebContentProcessDidTerminate(page)
+            @MainActor func position() async throws -> Double? {
+                try await page.callAsyncJavaScript("return document.querySelector('video').currentTime",
+                                                   arguments: [:], in: nil, contentWorld: .defaultClient) as? Double
+            }
+            for _ in 0..<100 {
+                if (try? await position()) == 31 { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            let restored = try await position()
+            #expect(restored == 31)
+            #expect(PageVideos.shared.playbackPlace(in: page) == nil)
+            page.reload()
+            try #require(await until { !page.isLoading && tab.pageShows })
+            let reloaded = try await position()
+            #expect(reloaded == 0)
+        }
     }
 
     /// Left again before its page has come back, a tab keeps where you were and what you'd typed until it has (#1057).
@@ -440,6 +493,31 @@ struct WokenPageTests {
         }
     }
 
+    @Test func aStoppedPageHeldForAThumbnailWaitsUntilSelected() async throws {
+        let html = Self.longPage, asks = Counter()
+        try await leaving(typing: false, page: { _ in
+            _ = asks.next()
+            return .html(html)
+        }) { manager, tab, other in
+            let page = try #require(tab.webView)
+            try #require(await until { other.webView?.window != nil && page.window == nil })
+            let content = try #require(other.webView?.window?.contentView)
+            let host = NSView(frame: content.bounds)
+            content.addSubview(host, positioned: .below, relativeTo: nil)
+            defer { host.removeFromSuperview() }
+            let release = try #require(tab.holdOutOfSight(in: host, size: host.bounds.size))
+            let before = asks.current
+            try #require(page.window != nil && tab.isHeldOutOfSight)
+            tab.webViewWebContentProcessDidTerminate(page)
+            #expect(!page.isLoading)
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(asks.current == before)
+            release()
+            manager.select(tab)
+            #expect(await until { asks.current == before + 1 && tab.pageShows && !page.isLoading })
+        }
+    }
+
     /// Its page stopped out of sight and was loaded again there (Reload Page on its row): going to it loads nothing more.
     @Test func aStoppedPageLoadedAgainIsntReloadedAsYouGoToIt() async throws {
         let html = Self.longPage
@@ -555,6 +633,12 @@ struct WokenPageTests {
             // Once the page has drawn and its script hears the wheel.
             try await Task.sleep(for: .milliseconds(250))
             let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 60, wheel2: 0, wheel3: 0))
+            // Aim at the document even when the pointer is outside the test window.
+            let window = try #require(page.window)
+            let middle = page.convert(NSPoint(x: page.bounds.midX, y: page.bounds.midY), to: nil)
+            let screen = window.convertPoint(toScreen: middle)
+            let top = try #require(NSScreen.screens.first).frame.maxY
+            wheel.location = CGPoint(x: screen.x, y: top - screen.y)
             page.scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
             scrolledAt = Date().timeIntervalSince1970 * 1000
         }) { tab, start, looks in

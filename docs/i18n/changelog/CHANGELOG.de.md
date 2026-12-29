@@ -9,7 +9,8 @@ Das sind die Versionshinweise von Zigzag auf Deutsch, übersetzt aus CHANGELOG.m
 - Ein GitHub-Live-Ordner mit Zugriffstoken wird jetzt alle 5 Minuten aktualisiert. Bisher wurde jeder Live-Ordner alle 30 Minuten aktualisiert; für Feeds und GitHub-Live-Ordner ohne Token gilt das weiterhin, und im Stromsparmodus werden alle weiterhin nur stündlich aktualisiert.
 - Eine nicht geladene Seite eines Live-Ordners hat jetzt eine Taste, mit der du sie aus dem Ordner nimmst: Klicke einmal auf das × einer Seite, um sie zu entladen, und noch einmal, um sie zu entfernen. Eine entfernte Seite bleibt draußen, wenn der Ordner das nächste Mal aktualisiert wird.
 - Dieser Fork heißt jetzt Lacet und hat ein eigenes Symbol, wie es die Markenrichtlinie von Zigzag für Forks verlangt. Einstellungen und Daten liegen in einem eigenen Ordner, getrennt von denen von Zigzag.
-- Mit AppleScript kannst du jetzt Tabgruppen erstellen und umbenennen, Tabs hinzufügen oder herausnehmen und gespeicherte Gruppen auflisten, ohne ihre Seiten zu öffnen. ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- Du kannst einer Website für einen Tag Zugriff auf Kamera, Mikrofon oder Standort erlauben, Mitteilungen zulassen oder deinen Bildschirm freigeben. Unter „Website-Einstellungen“ oder „Einstellungen“ › „Datenschutz“ › „Website-Berechtigungen“ kannst du die Erlaubnis vorzeitig widerrufen. Danke an [Lakeland97](https://github.com/Lakeland97). ([#1018](https://github.com/ZigaoWang/zigzag/issues/1018))
+- Mit Hilfe › Diagnoseaufzeichnung starten (10 Sekunden) zeichnest du kurz auf, was Zigzag beim Auftreten eines Problems gemacht hat. Die Datei bleibt auf deinem Mac, bis du sie teilst. Zieh sie dazu aus dem Finder in deine E-Mail oder dein GitHub-Issue. Danke an [Lakeland97](https://github.com/Lakeland97). ([#1042](https://github.com/ZigaoWang/zigzag/issues/1042))
 
 ### Behoben
 - KI-Apps können mehr der Dateien, die deine Geheimnisse enthalten, nicht mehr hochladen, selbst wenn du es erlauben würdest: `.env`-Dateien, private Schlüssel, Shell-Verlauf, Ordner mit Zugangsdaten wie `~/.aws` und `~/.config`, Daten von Passwortmanagern, Mail, Nachrichten und private Daten anderer Apps. Bisher wurden nur Schlüsselbunde, SSH- und GPG-Schlüssel, Zigzags Daten und die Profile anderer Browser zurückgehalten. Wenn eine App eine einzelne Datei hochladen möchte, zeigt die Frage jetzt auch, wo sie liegt, nicht nur ihren Namen.
@@ -19,9 +20,10 @@ Das sind die Versionshinweise von Zigzag auf Deutsch, übersetzt aus CHANGELOG.m
 - Ist in den Tastatureinstellungen deines Mac „Tastaturnavigation“ eingeschaltet, bleibt eine auf Symbole eingeklappte Seitenleiste jetzt eingeklappt, wenn sich ihr Fenster öffnet. Bisher konnte sie von selbst über der Seite erscheinen.
 - Bei ausgeschaltetem Werbeblocker lädt Zigzag die Werbefilterlisten nicht mehr. Bisher wurden sie in jedem Fall geladen und aktualisiert; jetzt werden sie geladen, wenn du den Werbeblocker einschaltest, und nicht mehr aktualisiert, wenn du ihn ausschaltest.
 - „Einstellungen“ › „Netzwerk“ zeigt jetzt an, wenn das eigene verschlüsselte DNS deines Mac, etwa iCloud Privat-Relay, die Adressen anstelle des gewählten Servers für sicheres DNS sucht. Bisher stand dort auch dann der gewählte Server. macOS gibt seinem eigenen verschlüsselten DNS immer Vorrang, und das ist weiterhin so.
-- Wenn du den Werbeblocker während des Ladens einer Seite ausschaltest, aktiviert Zigzag die Filter für diese Seite danach nicht wieder. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- Wenn du in den Suchergebnissen im Verlauf eine Löschung rückgängig machst, navigierst du mit den Pfeiltasten jetzt von der ausgewählten Seite aus weiter. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- Wenn du zu einem Dokument zurückkehrst, kannst du den Zoom sofort zurücksetzen, auch wenn die Übersicht noch lädt. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Der Schutz vor websiteübergreifendem Tracking ist wieder für alle Profile aktiviert. In den Website-Einstellungen kannst du für eine Website die eingebettete Anmeldung erlauben oder alle Drittanbieter-Cookies blockieren. Danke an [Lakeland97](https://github.com/Lakeland97). ([#801](https://github.com/ZigaoWang/zigzag/issues/801))
+- Im Vollbildmodus schweben die Fenstertasten ohne grauen Streifen über der Leiste oder der Seite. Die automatisch ausgeblendete Adressleiste erscheint und verschwindet mit ihnen. ([#1083](https://github.com/ZigaoWang/zigzag/issues/1083))
+- Wenn WebKit eine Seite während der Videowiedergabe beendet, kann Zigzag das Video wieder ungefähr an die letzte Stelle setzen. Dazu muss dasselbe Video nach dem Neuladen der Seite bereit sein. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- Wenn du beim Löschen von Cookies den Tab wechselst, wird der neue Tab nicht mehr neu geladen.
 
 ## [1.1.0] - 2026-12-18
 
@@ -73,6 +75,8 @@ Das sind die Versionshinweise von Zigzag auf Deutsch, übersetzt aus CHANGELOG.m
 - „Gruppe fixieren und schließen“ speichert eine Tabgruppe als fixierten Ordner und schließt ihre Tabs. Mit „Gruppe lösen“ im Ordnermenü holst du sie zurück. ([#1074](https://github.com/ZigaoWang/zigzag/issues/1074))
 - Klicke mit der rechten Maustaste auf einen Tab und wähle „Andere Tabs ruhen lassen“, um die Hintergrundtabs in diesem Space ruhen zu lassen. Bewege den Zeiger über einen laufenden Tab in der Seitenleiste, um seinen geschätzten Speicherverbrauch zu sehen. ([#1075](https://github.com/ZigaoWang/zigzag/issues/1075))
 - Die Seitenleiste lässt sich jetzt schmaler ziehen, sodass der Anfang jedes Tabtitels sichtbar bleibt. Ziehe sie noch schmaler, um nur die Symbole zu sehen.
+- Mit AppleScript kannst du jetzt Tabgruppen erstellen und umbenennen, Tabs hinzufügen oder herausnehmen und gespeicherte Gruppen auflisten, ohne ihre Seiten zu öffnen. ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- Mit ⌘-Klick oder ⇧-Klick wählst du Favoriten, fixierte Kacheln und Zeilen der Seitenleiste gemeinsam aus. Ziehe sie in einen anderen Bereich, ein anderes Fenster, einen anderen Space oder ein anderes Profil. Einmal ⌘Z macht alles rückgängig. Danke an [datarip](https://github.com/datarip). ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009), [#569](https://github.com/ZigaoWang/zigzag/issues/569))
 
 ### Geändert
 - Angeheftete Seiten und Ordner landen beim Ziehen in der Seitenleiste genau dort, wo die Linie es zeigt. Direkt unter dem Namen eines offenen Ordners losgelassen, kommt die Zeile ganz oben hinein; unter seiner letzten Zeile bleibt sie mit einem Schritt nach rechts darin. Ein geschlossener Ordner öffnet sich, wenn du eine Zeile darauf hältst, die Liste scrollt nahe ihrem oberen oder unteren Rand, ein leerer Ordner behält seinen Platz, und ein ⌘Z macht eine Verschiebung rückgängig. Danke an [datarip](https://github.com/datarip). ([#729](https://github.com/ZigaoWang/zigzag/pull/729))
@@ -96,6 +100,7 @@ Das sind die Versionshinweise von Zigzag auf Deutsch, übersetzt aus CHANGELOG.m
 - Unten im Passwortmenü unter einem Anmeldefeld heißt der Link zu deinen gesicherten Passwörtern jetzt „Passwörter verwalten“. Bisher hieß er „Passwörter“, fast genau wie „Passwörter …“ darüber, das die eigene Liste des Mac öffnet. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - Der Werbeblocker verwendet jetzt EasyList, EasyPrivacy und EasyList China vom 24. Dezember. Die bisherigen waren vom 8. November. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - Das Fenster einer Downloadregel, die an einen Dienst sendet, sagt jetzt, wie das Token in die Parameter kommt: {secret} ist der Inhalt des Felds „Token“. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Wenn Tabtitel sichtbar sind, behält die Seitenleiste beim Darüberfahren ihre Breite. Sind nur Symbole sichtbar, wird sie weiterhin breiter.
 
 ### Behoben
 - In der Seitenleiste vom Bildschirmrand bringt der Zeiger auf der Kachel eines fixierten Tabs oder eines Favoriten jetzt ihre Seite neben die Seitenleiste, wie auf einer Tab-Zeile. Bei der Kachel eines Split View oder Kachelgruppe kommt die Seite des Teils unter dem Zeiger. Danke an [Lakeland97](https://github.com/Lakeland97) für die Meldung. ([#982](https://github.com/ZigaoWang/zigzag/issues/982))
@@ -890,6 +895,38 @@ Das sind die Versionshinweise von Zigzag auf Deutsch, übersetzt aus CHANGELOG.m
 - Wenn beim Schließen eines Tabs ein ruhender Nachbartab aufwachen würde, kehrt Zigzag nach Möglichkeit zu einem kürzlich verwendeten Tab zurück, der im selben Space noch läuft. ([#1076](https://github.com/ZigaoWang/zigzag/issues/1076))
 - In die Seitenleiste einer Erweiterung eingebettete Websites können der Erweiterung jetzt Nachrichten senden, wenn diese es erlaubt. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
 - Ein Absturz beim Neuzeichnen eines Fensters während des Druckens oder Speicherns einer PDF-Datei wurde behoben. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- „Seite entladen“ entlädt Favoriten und fixierte Seiten in allen Fenstern. Beim Widerrufen wird die Seite nur im ursprünglichen Fenster wieder geladen. Danke an [datarip](https://github.com/datarip). ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009))
+- Wenn du den Werbeblocker während des Ladens einer Seite ausschaltest, aktiviert Zigzag die Filter für diese Seite danach nicht wieder. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Wenn du in den Suchergebnissen im Verlauf eine Löschung rückgängig machst, navigierst du mit den Pfeiltasten jetzt von der ausgewählten Seite aus weiter. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Wenn du zu einem Dokument zurückkehrst, kannst du den Zoom sofort zurücksetzen, auch wenn die Übersicht noch lädt. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Auf Seiten mit vielen Videos hat Zigzag weniger zu tun, wenn du einen Clip erneut abspielst oder stummschaltest. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Problemberichte zeigen jetzt, wann eine Erweiterung das Neuladen einer sichtbaren Seite angefordert hat. Sie enthalten den Hostnamen der Website. Private Tabs bleiben außen vor. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- In normalen Fenstern erhalten Webseiten in der Seitenleiste einer Erweiterung jetzt schon auf ihre erste Nachricht eine Antwort. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- Telefonnummernfelder mit Passkey-Unterstützung zeigen jetzt neben den Kontaktdaten auch Passkeys an. ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- Während du tippst, wartet Zigzag kurz, bevor es erneut nach Cookie-Bannern sucht.
+- Wenn du einen Tab fixierst, werden Live-Ordner, die sich über einen Feed aktualisieren, nicht mehr zur Auswahl angeboten. ([#1081](https://github.com/ZigaoWang/zigzag/issues/1081))
+- Auf gezoomten Seiten folgt die Adressleiste dem Scrollen genauer und bleibt bei kurzem Hochscrollen verborgen. Beim Wischen von einer lokalen Entwicklungsseite in eine geteilte Ansicht bleibt keine Lücke für die Entwicklerleiste mehr. ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- Die Adressleiste behält ihren Hintergrund, wenn du über den Seitenanfang hinaus scrollst. ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- Startet ein anderes Video im Vollbildmodus, während Bild-in-Bild geschlossen wird, bleibt die Seite bei der Vorschau am Bildschirmrand in ihrem Fenster. Die Vorschau am Bildschirmrand verschiebt das Video erst, wenn Bild-in-Bild geschlossen ist. Danke an [Lakeland97](https://github.com/Lakeland97). ([#1017](https://github.com/ZigaoWang/zigzag/issues/1017))
+- Fragt eine Website erst nach einem Passkey, wenn die Anmeldevorschläge schon sichtbar sind, zeigt ein weiterer Klick ins Feld deine Passkeys an. ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- Startet eine wiederhergestellte Web-App nicht im Hintergrund, kommt ihr Fenster beim nächsten Öffnen gleich nach vorn.
+- Spielt ein bereits erkannter Clip Ton ab, durchsucht Zigzag die Seite nicht erneut nach Tonquellen. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Beim Tippen in einem Nachrichtenfeld durchsucht Zigzag nicht mehr die ganze Seite erneut nach Cookie-Bannern.
+- Wenn du in einem langen Chat nach einer Pause weitertippst, erscheint der erste Buchstabe bei der Suche nach Cookie-Bannern seltener verzögert.
+- Ein Menü in einem anderen Fenster fängt die Eingabe- oder Esc-Taste nicht mehr ab.
+- Wenn du zu einem Tab zurückkehrst oder er Ton abspielt, bevor er in den Ruhezustand wechselt, bleibt er aktiv. Das gilt auch, wenn du ihn zu den Favoriten hinzufügst, Mitteilungen erlaubst oder die Website aktiv hältst.
+- Sind alle Videos in einem Feed pausiert, prüft Zigzag beim Scrollen nicht mehr jedes einzelne. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Beim Wechsel zwischen Clips in einem Feed sucht Zigzag nicht mehr zweimal in jedem Player nach Videos. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Wenn du eine Datei in Zigzag herunterladen möchtest, fragt dieselbe Downloadregel für diese Datei nicht noch einmal nach.
+- Startet eine Erweiterung einen Download, bevor die gerade erstellte Datei verfügbar ist, versucht es Zigzag ein zweites Mal.
+- Wenn die Uhr deines Mac zurückgestellt wird, können Erweiterungen sofort wieder aktiv werden.
+- Esc schließt die Rückfrage über einem PDF oder im Lesemodus. Die Ansicht bleibt offen.
+- Wenn du das Neuladen stoppst und sofort erneut versuchst, fragt Zigzag wieder nach, bevor es das Formular erneut sendet.
+- Wenn du WebRTC blockierst, während eine Anfrage noch offen ist, hebt „Erlauben“ in dieser Anfrage die Sperre nicht mehr auf.
+- Wenn du WebRTC blockierst, wird es auch in offenen Pop-ups deaktiviert, selbst wenn der ursprüngliche Tab schon geschlossen ist.
+- Pop-ups behalten die Berechtigungen ihres ursprünglichen Profils, wenn du den Tab, der sie geöffnet hat, in ein anderes Profil verschiebst.
+- Startet eine Erweiterung nicht, versucht Zigzag es noch einmal, sobald ihre Seitenleiste sie braucht. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- Wenn du nach dem Aufwecken eines Tabs zu einem Kapitel in einem Video oder Podcast vor- oder zurückgehst, lädt Zigzag die Seite nicht mehr neu, sobald der Player zum Kapitel springt.
 
 ## [1.0.1] - 2026-12-20
 

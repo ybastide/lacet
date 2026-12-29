@@ -693,6 +693,45 @@
   Test: NestedTabsTests.nestTabGoesUnderTheTabAboveAtItsLevel
 - ⌘Z after nesting or unnesting → the tab is back where it was; a relaunch keeps the nesting.
   Test: NestedTabsTests.nestAndUnnestTabUndoAndAreSaved
+- Drag a tab with tabs nested under it to another space's dot in the same window → the tab and every tab under it, at any depth, move there in the same order and nesting, as they do into another window. A plain drag takes the dragged tab's whole run, once. A pick the user built moves only the marked tabs, plus the run a folded picked tab hides. One ⌘Z puts them back in the source space with their parents.
+- Move to Space on a tab with tabs under it → it goes by the drag's own path, keeping every parent among the moved tabs. A single nested tab goes to the top, as a drag does; a picked set keeps its order at the end. One ⌘Z puts it back in the source space.
+- Drag a nested run into the Tabs section after the space dot has already switched the window → the run keeps every parent and the source order, exactly as a drop into another window or onto the dot before the switch. It lands at the line's place, and one ⌘Z puts it back in the source space.
+- Drag a nested run onto a tab group from another window, by another space's dot after its switch, or by a space swipe → the run joins the group as its last member and keeps every parent and its order. The group's row middle lands it last.
+  Test: TabGroupCrossWindowTests.pickedNestedRunsCrossWindowsIntoAnOpenGroupStayWholeInPickOrder
+- A group that takes a nested run → it stays open if it was open and closed if it was closed. One ⌘Z puts the run back and leaves the group as it was.
+- Drag a plain tab to another space's dot → it lands at the top of that space's tabs, as before. The same after the dot's switch.
+- ⌘-click a nested tab → the tab and every tab under it that shows are picked. ⌘-click one of them again → only that row leaves the pick, and the run above it stays picked. ⇧-click picks the range it always did and takes no tabs under it. ⇧-click the marked run again clears it from either end, the children in the range with it, and ⌘⇧-click keeps adding the range.
+  Test: NestedPickingTests.commandClickingANestedParentPicksItsVisibleChildren
+  Test: NestedPickingTests.commandClickingANestedParentDrawsAMarkOnEveryChild
+  Test: NestedPickingTests.commandClickingAChildAgainRemovesOnlyThatChild
+  Test: NestedPickingTests.commandClickingAChildAgainClearsOnlyItsMark
+  Test: NestedPickingTests.commandClickingAMarkedParentAgainRemovesOnlyTheParent
+  Test: NestedPickingTests.shiftClickingARangeDoesNotExpandNestedChildren
+- Drag a picked tab → exactly the marked tabs move, to another window, another space's dot, a space swipe, or another place among the same window's tabs. A picked tab whose children are not marked moves alone. They stay where they were, one level up, and lose the parent that moved. A picked tab whose parent stays behind goes under the nearest tab above it that moves, at any depth. One with no moving tab above it lands where the drop puts it. A plain drag of an unmarked parent still takes its whole run. A picked parent that is folded takes its hidden run, because its children cannot be seen or unmarked. The pick keeps its order and every remaining parent link. A picked set's badge counts the same set that moves. One ⌘Z puts the whole source tree back at any depth, the tabs left behind under the parent that moved included.
+  Test: SidebarCardDragTests.aFullNestedPickMovesEveryChildAsBefore
+  Test: SidebarCardDragTests.aPickedParentAndLastChildMoveOnlyThePickedSubsetToAnotherWindow
+  Test: SidebarCardDragTests.anUnpickedNestedChildStaysBehindAndLosesItsParent
+  Test: SidebarCardDragTests.aPickedParentWithUnmarkedChildrenMovesAlone
+  Test: SidebarCardDragTests.aPlainDragOfAnUnmarkedParentStillMovesItsRun
+  Test: SidebarCardDragTests.aPickedParentMovesAloneToAnotherWindow
+  Test: SidebarCardDragTests.aPickedParentAndLastChildMoveOnlyThePickedSubsetWithinTheWindow
+  Test: SidebarCardDragTests.undoRestoresThreeLevelsAfterASubsetCrossesWindows
+  Test: NestedTabsTests.aPickedChildLandsUnderItsNearestMovingParent
+  Test: NestedTabsTests.aPickedGrandchildLandsUnderItsNearestMovingParent
+  Test: NestedTabsTests.anUnpickedChildStaysBehindOneLevelUpWhenItsParentMoves
+  Test: NestedTabsTests.aPickedChildWithUnmarkedGrandchildMovesAlone
+  Test: NestedTabsTests.aFoldedPickedParentCarriesItsHiddenRun
+  Test: SidebarCardDragTests.aParentPickedWithoutChildrenStillMovesItsWholeRun
+  Test: NestedTabsTests.undoAfterAPickedParentMovesAloneRestoresTheSourceTree
+  Test: NestedTabsTests.undoRestoresAChildLeftBehindUnderItsMovingParent
+  Test: NestedTabsTests.undoRestoresTheWholeTreeAfterASubsetMove
+  Test: NestedTabsTests.undoRestoresThreeLevelsAfterASubsetCrossesSpaces
+  Test: NestedTabsTests.aPickedParentAndLastChildMoveOnlyThePickedSubsetToAnotherSpace
+  Test: NestedTabsTests.aPickedParentAndLastChildMoveOnlyThePickedSubsetByTheDot
+  Test: NestedTabsTests.aPickedParentMovesAloneByTheDot
+  Test: NestedTabsTests.anUnpickedNestedChildStaysBehindOneLevelUpAcrossSpaces
+  Test: NestedTabsTests.theDragBadgeAndTheMovedTabsAgreeForASubset
+  Test: NestedTabsTests.undoAfterASubsetCrossesSpacesRestoresTheSourceTree
 
 ## Switching
 - Go to a tab whose picture is of its page as it shows (the same size and address, the same light or dark, taken in the last day) → the picture is in the page's place at once, exactly where the page is, and the page takes over the moment it has drawn; the switch never waits on the page.
@@ -829,6 +868,8 @@
   Test: TabSleepTests.thePageYouWereOnInASplitStaysTheLastUsed
 - A tab that played sound out of sight → its time counts from when the sound stopped.
   Test: TabSleepTests.aTabHeardUntilNowWasntLeftAlone
+- Visit a tab or play sound in it while it waits to sleep → it stays awake even if you switch away or the sound stops before its turn.
+  Test: TabSleepTests.aQueuedSleepRespectsAVisitOrPlaybackSinceTheIdleCheck
 - The Mac asleep, its lid closed, with a tab out of sight → that time doesn't count, for the half hour of a file you picked either: the tab sleeps once it's been out of sight for the time chosen with the Mac awake.
   Test: TabSleepTests.theMacsOwnSleepIsntTimeAway
 - Settings › Tabs › Put tabs to sleep after → 15 Minutes, 30 Minutes, 1 Hour, 2 Hours, 4 Hours or Never; 1 Hour until you choose. A tab out of sight sleeps after the time chosen, from the next look (within a minute), open tabs included.
@@ -859,6 +900,8 @@
   Test: SharedTabsTests.aTabAnotherWindowShowsCantBeSuspendedHere
 - Suspend Page on a running tab → it sleeps now, and you move to its opener or a neighbor.
   Test: SidebarRowMenuTests.theTabYoureOnGoesOutOfSightAsItSleeps
+- While busy tabs wait to sleep, a visit, playback, a new favorite or a change of page or process keeps that tab awake. Show Tab points to a tab that actually slept.
+  Test: TabSleepTests.busyTabsAreCheckedAgainWhenTheirTurnToSleepComes
 - A busy tab holding a file you picked → only pointed out, never said to be asleep while it isn't.
   Test: TabSleepTests.aBusyTabKeptAwakeIsOnlyPointedOut
 - A tab out of sight that shares its process with a page you can see in a Zigzag Mini or an installed app's window → not blamed for that page's work, nor put to sleep for it.
@@ -893,6 +936,9 @@
   Test: WokenPageTests.whatYouSentAsYouLeftNoLongerKeepsTheTabAwake
 - A page too busy to answer as you leave it, with a page of another site here before it does → the answer isn't taken for that page's.
   Test: WokenPageTests.aLateAnswerIsntTakenForTheNextPages
+- WebKit stops a visible page while a video you started is playing → on the automatic reload, if the same single video is ready and still at the beginning, seek to its last known position without starting it. Leave streams, changed sources, a player already in use and ordinary reloads alone. Keep the position in memory only (#1021).
+  Test: WokenPageTests.aVisibleStoppedPageGetsItsVideoPositionBackOnlyOnce
+  Test: MiniPlayerPageTests.onlyASingleUserStartedVideoSavesItsPlace
 - Go to a tab whose page stopped out of sight and has been loaded again since (Reload Page) → its page is there as it is, not loaded once more; one still on its way comes with that load.
   Test: WokenPageTests.aStoppedPageLoadedAgainIsntReloadedAsYouGoToIt
   Test: WokenPageTests.aStoppedPageOnItsWayAgainIsAskedForOnce
@@ -1728,3 +1774,15 @@
   Test: LoadTimingsTests.aLoadTheMacSleptThroughNotesNothing
 - A private window's page → never timed or noted.
   Test: LoadTimingsTests.aPrivateWindowsLoadIsNeverTimed
+
+## Nested tabs as cards
+- A tab nested at any level dragged to Favorites or the pinned tiles → its whole subtree becomes one card per tab, in list order. A tab under it that was not picked comes along as its own card, as the pinned-row landing does.
+  Test: NestedCardTests.aNestedTabAtAnyLevelBecomesAFavoriteCard
+  Test: NestedCardTests.aNestedTabAtAnyLevelBecomesAPinnedTile
+  Test: NestedCardTests.aPickedParentsUnpickedChildComesAlongAsACard
+- Several picked nested tabs, at one level or different levels, → their own cards in picking order, each subtree once. An ancestor and its descendant picked together never split.
+  Test: NestedCardTests.pickedNestedTabsBecomeSeparateCardsInOrder
+  Test: NestedCardTests.anAncestorAndItsDescendantAndTheSubtreeBecomeCardsInOrder
+- One ⌘Z after nested tabs become cards → every one back in the Tabs section at its level, with children that were not picked under it again, in both windows for a cross-window move.
+  Test: NestedCardTests.undoAfterPinningNestedTabsRestoresTheirLevels
+  Test: NestedCardTests.pickedNestedTabsLandOnAnotherWindowsCardGrids

@@ -180,6 +180,43 @@ struct OnePasswordTrust {
     }
 }
 
+/// A side panel can need a message listener on its very first request (#668).
+/// Share one retry across waiting panels. A failed launch on its own does no extra work.
+@MainActor
+final class ExtensionBackgroundStart {
+    private let load: () async -> Bool
+    private var ready = false
+    private var pending: Signal<Bool>?
+
+    init(load: @escaping () async -> Bool) {
+        self.load = load
+        start(retryForWaitingPanel: true)
+    }
+
+    func forPanel() -> Signal<Bool>? {
+        if ready { return nil }
+        if pending == nil { start(retryForWaitingPanel: false) }
+        return pending
+    }
+
+    private func start(retryForWaitingPanel: Bool) {
+        let signal = Signal<Bool>()
+        pending = signal
+        Task { [weak self, load] in
+            guard self != nil else { return }
+            var loaded = await load()
+            if !loaded, retryForWaitingPanel, signal.observerCount > 0, self != nil {
+                loaded = await load()
+            }
+            // Unloading the extension drops this start. Never open its old panel afterward.
+            guard let self else { return }
+            ready = loaded
+            pending = nil
+            signal.send(loaded)
+        }
+    }
+}
+
 /// Runs browser extensions with WebKit's extension engine: Chrome Web Store extensions, and 1Password
 /// set up for you, so they work the way they do in other browsers.
 @available(macOS 15.4, *)
@@ -196,6 +233,11 @@ final class ExtensionHost: NSObject {
     private var isGone: Bool { stopped || profile == nil }
     let controller: WKWebExtensionController
     private(set) var contexts: [WKWebExtensionContext] = []
+    private var backgroundStarts: [ObjectIdentifier: ExtensionBackgroundStart] = [:]
+
+    func backgroundStart(for context: WKWebExtensionContext) -> ExtensionBackgroundStart? {
+        backgroundStarts[ObjectIdentifier(context)]
+    }
     /// Fires when extensions load or their toolbar actions change.
     let changed = Signal<Void>()
     /// Answers the Chrome APIs WebKit doesn't have, for this profile's extensions. Its pieces hold the host weakly;
@@ -617,6 +659,7 @@ final class ExtensionHost: NSObject {
             if !startingAgain { bridge.proxy.release(id) }
             return
         }
+        backgroundStarts[ObjectIdentifier(context)] = nil
         try? controller.unload(context)
         contexts.removeAll { $0 === context }
         // Its companion-app helpers end with it, whether or not WebKit closed their ports.
@@ -624,6 +667,7 @@ final class ExtensionHost: NSObject {
         bridge.release(id, startingAgain: startingAgain)
         if oldTwitterSolver.extensionID == id { oldTwitterSolver.release() }
         use.forget(id)
+        storms.forgetBackground(id)
         Passkeys.refresh()
         changed.send()
     }
@@ -731,19 +775,26 @@ final class ExtensionHost: NSObject {
             bridge.userScripts.refresh()
             announceExistingWindows(to: context)
             Passkeys.refresh()
-            changed.send()
             // A background that won't start leaves its popup waiting with nothing in the log; it says why here. One
             // with no background isn't asked: WebKit answers that twice, which brought Zigzag down.
             if ext.hasBackgroundContent {
-                Task { [weak self] in
-                    do { try await context.loadBackgroundContent() } catch {
+                backgroundStarts[ObjectIdentifier(context)] = ExtensionBackgroundStart { [weak self, weak context] in
+                    guard let context, self?.context(for: id) === context else { return false }
+                    do {
+                        try await context.loadBackgroundContent()
+                        return true
+                    } catch {
+                        DebugRecording.record(.backgroundStartFailed)
                         ExtensionLog.write("background for \(self?.displayName(for: id) ?? id) didn't start: \(error.localizedDescription)")
+                        return false
                     }
                 }
             }
+            changed.send()
             return context
         } catch {
             debugLog("Extension \(id) failed to load: \(error.localizedDescription)")
+            DebugRecording.record(.extensionLoadFailed)
             return nil
         }
     }
@@ -2348,6 +2399,7 @@ extension ExtensionHost: WKWebExtensionControllerDelegate {
                                 for extensionContext: WKWebExtensionContext, replyHandler: @escaping (Any?, (any Error)?) -> Void) {
         if applicationIdentifier == ExtensionShims.diagnosticsHost {
             let report = message as? [String: Any]
+            DebugRecording.record(.extensionReport)
             let line = ((report?["text"] as? String) ?? "").replacingOccurrences(of: "\n", with: " ⏎ ")
             ExtensionLog.write("\(extensionContext.webExtension.displayName ?? "extension") [\(report?["where"] ?? "?")] \(report?["kind"] ?? "?"): \(line)")
             replyHandler(nil, nil)
@@ -2490,6 +2542,7 @@ extension Tab: WKWebExtensionTab {
             return
         }
         profile.extensions.noteTabLoad(context.uniqueIdentifier)
+        noteExtensionReload(destination: url)
         load(url)
         completionHandler(nil)
     }
@@ -2504,14 +2557,18 @@ extension Tab: WKWebExtensionTab {
     }
 
     func reload(fromOrigin: Bool, for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
-        // A reload while watching a page can look like a WebKit restart (#1021). Skip background
-        // refreshes and extension pages, whose host is the extension's ID.
-        if !isPrivate, !isHeldOutOfSight, let webView, webView.window != nil, let page = webView.url,
-           ["http", "https"].contains(page.scheme?.lowercased()), let host = page.host() {
-            Diagnostics.note("Extension requested reload", site: host, keepingLast: 12)
-        }
+        noteExtensionReload()
         fromOrigin ? reloadFromOrigin() : reload()
         completionHandler(nil)
+    }
+
+    // Both tabs.reload and tabs.update with the current URL can restart a video (#1021).
+    // Exclude background tabs and extension pages, whose host is the extension's ID.
+    private func noteExtensionReload(destination: URL? = nil) {
+        guard !isPrivate, !isHeldOutOfSight, let webView, webView.window != nil, let page = webView.url,
+              ["http", "https"].contains(page.scheme?.lowercased()), let host = page.host() else { return }
+        if let destination, !Self.sameAddress(page, destination) { return }
+        Diagnostics.note("Extension requested reload", site: host, keepingLast: 12)
     }
 
     func goBack(for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {

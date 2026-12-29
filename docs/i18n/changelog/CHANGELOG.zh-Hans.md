@@ -17,7 +17,8 @@ Zigzag 的每个版本，最新的在最上面。App 会显示你正在用的版
 - 有访问令牌的 GitHub 实时文件夹现在每 5 分钟更新一次。以前，所有实时文件夹都是每 30 分钟更新一次；订阅源和没有令牌的 GitHub 实时文件夹仍然如此，低电量模式下仍然全部每小时更新一次。
 - 实时文件夹中未载入的页面现在有一个按钮，可将其移出文件夹：点按页面的 × 一次可卸载页面，再点按一次可将其移除。移除的页面在文件夹下次更新时不会再回来。
 - 此分支现已更名为 Lacet，并有了自己的图标，这是 Zigzag 商标政策对分支的要求。设置和数据保存在单独的文件夹中，与 Zigzag 的分开。
-- 现在可以用 AppleScript 创建标签页分组、给分组改名，也可以把标签页移入或移出分组。查看已保存的分组列表时不会打开里面的网页。 ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- 网站请求使用摄像头、麦克风或位置，发送通知或共享屏幕时，可以选择只允许一天。也可以在“网站设置”或“设置”›“隐私”›“网站权限”中提前撤销授权。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1018](https://github.com/ZigaoWang/zigzag/issues/1018))
+- 选择“帮助 › 开始调试记录（10 秒）”可以记录问题发生时 Zigzag 的运行情况。记录只保存在你的 Mac 上，是否共享由你决定。要随报告一起提交，请将文件从“访达”拖进电子邮件或 GitHub 议题。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1042](https://github.com/ZigaoWang/zigzag/issues/1042))
 
 ### 修复
 - 即使你愿意允许，AI 应用也无法再上传更多含有你机密的文件：`.env` 文件、私钥、shell 历史记录、`~/.aws` 和 `~/.config` 等凭证文件夹、密码管理器的数据、“邮件”、“信息”以及其他 App 的私有数据。此前只拦下钥匙串、SSH 和 GPG 密钥、Zigzag 的数据以及其他浏览器的个人资料。当应用请求上传单个文件时，询问中现在还会显示文件的位置，而不仅是名称。
@@ -27,9 +28,10 @@ Zigzag 的每个版本，最新的在最上面。App 会显示你正在用的版
 - 在 Mac 的“键盘”设置里开启“键盘导航”后，折叠成图标的边栏现在在窗口打开时会保持折叠。以前边栏可能会自己展开，盖在页面上。
 - 关闭广告拦截后，Zigzag 不再下载广告过滤列表。此前无论是否开启都会获取并更新；现在会在你打开广告拦截时下载，并在你关闭后停止更新。
 - 当 Mac 自己的加密 DNS（例如 iCloud 专用代理）代替你选择的安全 DNS 服务器查找地址时，“设置 › 网络”现在会说明这一点。以前即使在这种情况下，显示的也是你选择的服务器。macOS 始终优先使用自己的加密 DNS，这一点没有改变。
-- 修复了网页加载过程中关闭广告拦截后，该页的过滤规则有时又会生效的问题。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- 在历史记录的搜索结果里撤销删除后，按方向键就能从选中的页面继续往下或往上选。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- 返回文档时，即使「快速查看」还在加载，也能立即重置缩放比例。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 所有个人资料都重新开启了跨网站跟踪防护。你可以在“网站设置”里选择允许嵌入式登录，或阻止这个网站的所有第三方 Cookie。感谢 [Lakeland97](https://github.com/Lakeland97)。([#801](https://github.com/ZigaoWang/zigzag/issues/801))
+- 全屏时，窗口按钮直接浮在工具栏或网页上，背后不再有灰条。地址栏设为自动隐藏时，会和窗口按钮一起出现和收起。 ([#1083](https://github.com/ZigaoWang/zigzag/issues/1083))
+- 看视频时如果 WebKit 停止了页面，重新加载完成时只要同一个视频已经就绪，Zigzag 就能把进度调回到刚才看到的地方附近。 ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- 清除 Cookie 时切到其他标签页，新选中的页面不会再跟着刷新。
 
 ## [1.1.0] - 2026-12-18
 
@@ -81,6 +83,8 @@ Zigzag 的每个版本，最新的在最上面。App 会显示你正在用的版
 - 选择“固定并关闭分组”可将分组固定为文件夹，并关闭组内的标签页。要恢复这些标签页，在文件夹菜单中选择“取消固定分组”即可。 ([#1074](https://github.com/ZigaoWang/zigzag/issues/1074))
 - 右键点击标签页，选择「让其他标签页休眠」，就能让当前空间里在后台运行的标签页休眠。将指针移到边栏中正在运行的标签页上，可以查看大致的内存占用。 ([#1075](https://github.com/ZigaoWang/zigzag/issues/1075))
 - 把侧栏拖窄后，仍能看到每个标签页标题的前几个字。再往里拖一点，就只显示图标。
+- 现在可以用 AppleScript 创建标签页分组、给分组改名，也可以把标签页移入或移出分组。查看已保存的分组列表时不会打开里面的网页。 ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- 按住 ⌘ 或 ⇧ 点选，可以一起选中收藏卡片、固定磁贴和侧栏里的行。拖到其他区域、窗口、空间或个人资料后，按一次 ⌘Z 就能全部还原。感谢 [datarip](https://github.com/datarip)。 ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009), [#569](https://github.com/ZigaoWang/zigzag/issues/569))
 
 ### 更改
 - 在侧边栏拖动固定页面和文件夹时，会正好落在线条指示的位置。在打开的文件夹名称正下方松开，会放进它的最上面；在它最后一行下方，往右移一格就留在文件夹里。拖着停在关着的文件夹上它会打开，靠近列表上下边缘时列表会滚动，空文件夹保持原位，一次 ⌘Z 就能撤销移动。感谢 [datarip](https://github.com/datarip)。([#729](https://github.com/ZigaoWang/zigzag/pull/729))
@@ -104,6 +108,7 @@ Zigzag 的每个版本，最新的在最上面。App 会显示你正在用的版
 - 登录栏下面的密码菜单里，最底下打开已存储密码的链接现在叫“管理密码”。以前它叫“密码”，和上面打开 Mac 自己列表的“密码…”几乎一样。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - 广告拦截改用 12 月 24 日的 EasyList、EasyPrivacy 和 EasyList China。之前的是 11 月 8 日的。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - 发送到服务的下载规则，表单现在会说明令牌怎样放进参数：{secret} 就是“令牌”栏里的内容。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 侧栏还能看到标签页标题时，鼠标移上去会保持你设置的宽度。只有缩到只剩图标时才会自动展开。
 
 ### 修复
 - 在从屏幕边缘拉出的侧边栏里，指针停在已固定标签页或收藏的方块上，现在会像停在标签页的行上一样，把它的页面拉到侧边栏旁边。分屏或方块组的方块上，出来的是指针下那一部分的页面。 感谢 [Lakeland97](https://github.com/Lakeland97) 的反馈。 ([#982](https://github.com/ZigaoWang/zigzag/issues/982))
@@ -898,6 +903,38 @@ Zigzag 的每个版本，最新的在最上面。App 会显示你正在用的版
 - 关闭标签页时，如果旁边的标签页正在休眠，Zigzag 会优先切回当前空间里最近用过且仍在运行的标签页。 ([#1076](https://github.com/ZigaoWang/zigzag/issues/1076))
 - 扩展程序侧边面板里嵌入的网页，现在可以在扩展程序允许的情况下向它发送消息。 ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
 - 修复了打印或另存为 PDF 时，窗口重绘可能导致 Zigzag 闪退的问题。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 对收藏或固定页面点「卸载页面」，现在会同时卸载所有窗口里的副本。撤销时，只有操作所在的窗口会重新加载页面。感谢 [datarip](https://github.com/datarip)。 ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009))
+- 修复了网页加载过程中关闭广告拦截后，该页的过滤规则有时又会生效的问题。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 在历史记录的搜索结果里撤销删除后，按方向键就能从选中的页面继续往下或往上选。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 返回文档时，即使「快速查看」还在加载，也能立即重置缩放比例。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 在视频较多的网页上，重播视频或静音时，Zigzag 会少做一些重复计算。 ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- 问题报告里现在能看到扩展程序何时请求重新加载当前显示的网页。这条记录包含网站主机名，私密标签页除外。 ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- 在普通窗口中，扩展侧栏里的网页现在发出第一条消息就能收到回复。 ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- 支持通行密钥的手机号输入框现在会同时显示通行密钥和联系人信息。 ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- 打字时，Zigzag 会稍等一下再检查有没有新的 Cookie 弹窗。
+- 固定标签页时，列表里不再显示通过订阅源自动更新的实时文件夹。 ([#1081](https://github.com/ZigaoWang/zigzag/issues/1081))
+- 缩放网页后，地址栏能更好地跟随滚动，往上滚一点时也会保持隐藏。从本地开发页面滑到分屏时，开发者工具栏不再留下一块空白。 ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- 在页首继续往下拉时，地址栏的背景不再断成两截。 ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- 关闭画中画时，如果另一个视频进入全屏，网页会留在原窗口，不会移到屏幕边缘的预览里。 屏幕边缘的预览会等画中画关闭后再移入视频。 感谢 [Lakeland97](https://github.com/Lakeland97)。 ([#1017](https://github.com/ZigaoWang/zigzag/issues/1017))
+- 如果登录建议出现后网站才请求通行密钥，再点一下输入框就能看到通行密钥。 ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- 恢复窗口时，如果网页 App 没能在后台启动，重新打开一次就能让窗口回到前台。
+- 如果检测到的音频或视频已经在播放声音，Zigzag 就不用再扫描整个页面查找音源。 ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- 在聊天框里打字时，Zigzag 不会再因为输入内容变了就重新扫描整页查找 Cookie 弹窗。
+- 在长对话里停一下再接着打字时，Zigzag 检查 Cookie 横幅导致第一个字延迟出现的情况减少了。
+- 按回车或 Esc 时，其他窗口打开的菜单不会再跟着响应。
+- 标签页即将休眠时，如果你切回该标签页或它播放了声音，Zigzag 会取消这次休眠。把标签页加入个人收藏、允许网站发送通知或让网站保持唤醒，也会取消这次休眠。
+- 信息流里的视频都暂停时，Zigzag 不再每次滚动都逐个检查视频。 ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- 在信息流里切换视频时，Zigzag 不再重复查找每个播放器里的视频。 ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- 选择在 Zigzag 中下载文件后，同一条下载规则不会重复询问。
+- 如果扩展刚生成的文件还没准备好就开始下载，Zigzag 会自动重试一次。
+- Mac 的时钟往回调后，扩展也能立即恢复运行。
+- 在 PDF 或阅读模式里按 Esc，只会关掉弹出的确认框。
+- 停止刷新后马上再刷新，Zigzag 会再次询问是否重新提交表单。
+- 在权限弹窗还开着时屏蔽 WebRTC，之后点这个弹窗里的“允许”也不会再解除屏蔽。
+- 即使已经关掉了打开弹窗的标签页，屏蔽 WebRTC 也会对仍开着的弹窗生效。
+- 把标签页移到另一个个人资料后，从这个标签页打开的弹窗仍使用原来的权限设置。
+- 扩展启动失败后，侧边面板需要用到它时，Zigzag 会再试一次。 ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- 标签页从休眠中恢复后，用前进或后退切换视频或播客章节时，播放器跳到对应位置后，Zigzag 不会再重新加载页面。
 
 ## [1.0.1] - 2026-12-20
 

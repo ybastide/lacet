@@ -39,6 +39,41 @@ struct ExtensionOriginTests {
             ExtensionStore.forgetWhatWasRead()
             let named = named
             server = try LocalPageServer { _, path in
+                if path == "/external/start" {
+                    return .html("""
+                        <!doctype html><script>
+                        (async () => {
+                          try {
+                            const answer = await chrome.runtime.sendMessage('\(named.id)', { ping: 'first frame' });
+                            parent.postMessage(answer?.pong || 'missing reply', '*');
+                          } catch (error) {
+                            parent.postMessage('failed: ' + error.message, '*');
+                          }
+                        })();
+                        </script>
+                        """)
+                }
+                if path == "/external/port" {
+                    return .html("""
+                        <!doctype html><script>
+                        try {
+                          const port = chrome.runtime.connect('\(named.id)', { name: 'panel' });
+                          const disconnected = () => {
+                            parent.postMessage('failed: ' + (chrome.runtime.lastError?.message || 'port disconnected'), '*');
+                          };
+                          port.onDisconnect.addListener(disconnected);
+                          port.onMessage.addListener(answer => {
+                            port.onDisconnect.removeListener(disconnected);
+                            parent.postMessage(answer?.pong || 'missing reply', '*');
+                            port.disconnect();
+                          });
+                          port.postMessage({ ping: 'first port message' });
+                        } catch (error) {
+                          parent.postMessage('failed: ' + error.message, '*');
+                        }
+                        </script>
+                        """)
+                }
                 if path == "/external/check" || path == "/unlisted" {
                     return .html("""
                         <!doctype html><script>
@@ -75,10 +110,31 @@ struct ExtensionOriginTests {
 
         /// The probe extension in a folder of its own, added as Install from Folder does. `legacy`: then moved to
         /// WebKit's address, as an install from before #668 is.
-        func addProbe(legacy: Bool) async throws -> WKWebExtensionContext {
+        func addProbe(legacy: Bool, firstFrame: String? = nil) async throws -> WKWebExtensionContext {
             let probe = folder.appendingPathComponent("probe-\(UUID().uuidString.prefix(6))", isDirectory: true)
             try FileManager.default.createDirectory(at: probe, withIntermediateDirectories: true)
-            for (name, text) in ExtensionOriginTests.probeFiles { try Data(text.utf8).write(to: probe.appendingPathComponent(name)) }
+            var files = ExtensionOriginTests.probeFiles
+            if let firstFrame {
+                files["bg.js"] = """
+                    chrome.runtime.onMessageExternal.addListener((message, sender, reply) => {
+                      reply({ pong: 'received ' + message.ping });
+                    });
+                    chrome.runtime.onConnectExternal.addListener(port => {
+                      if (port.name !== 'panel') return;
+                      port.onMessage.addListener(message => port.postMessage({ pong: 'received ' + message.ping }));
+                    });
+                    """
+                files["page.html"] = """
+                    <!doctype html><title>waiting</title><script src="page.js"></script>
+                    <iframe src="\(site.appendingPathComponent(firstFrame).absoluteString)"></iframe>
+                    """
+                files["page.js"] = """
+                    addEventListener('message', event => {
+                      if (event.source === frames[0]) document.title = event.data;
+                    });
+                    """
+            }
+            for (name, text) in files { try Data(text.utf8).write(to: probe.appendingPathComponent(name)) }
             let id = ExtensionStore.unpackedID(for: probe)
             framedBy = id
             _ = await ExtensionStore.loadUnpacked(probe, in: profile)
@@ -271,15 +327,15 @@ struct ExtensionOriginTests {
         }
     }
 
-    /// A side panel can embed a site that talks to its extension through Chrome's external messaging API (#668).
-    @Test func onlyListedSidePanelFramesGetChromeMessaging() async throws {
-        guard #available(macOS 15.4, *) else { return }
+    @available(macOS 15.4, *)
+    private func withPanel(firstFrame: String? = nil, isPrivate: Bool = false, _ body: (WKWebView, Workspace, WKWebExtensionContext, ExtensionSidePanelView) async throws -> Void) async throws {
         let work = try await Workspace()
         defer { work.cleanUp() }
-        let context = try await work.addProbe(legacy: false)
+        let context = try await work.addProbe(legacy: false, firstFrame: firstFrame)
         let before = Library.shared.snapshot
         defer { Library.shared.restore(before) }
-        let manager = TabManager(spaceID: Library.shared.spaces[0].id)
+        if isPrivate { context.hasAccessToPrivateData = true }
+        let manager = TabManager(spaceID: Library.shared.spaces[0].id, isPrivate: isPrivate)
         defer { manager.invalidate() }
         let controller = BrowserWindowController(tabManager: manager, frame: NSRect(x: -6000, y: 200, width: 1200, height: 700))
         defer { controller.window?.close() }
@@ -287,27 +343,72 @@ struct ExtensionOriginTests {
         _ = try await bridge.call("setOptions", args: [["path": "page.html"]], extensionID: context.uniqueIdentifier)
         try #require(bridge.open(context.uniqueIdentifier, in: controller))
         let panel = try #require(controller.root.sidePanel.webView)
-        for _ in 0..<100 where panel.isLoading || panel.title != "page" { try await Task.sleep(for: .milliseconds(50)) }
-        try #require(panel.title == "page")
-        let answer = try await panel.callAsyncJavaScript("""
-            async function check(path) {
-              const frame = document.createElement('iframe');
-              const result = new Promise(resolve => {
-                function heard(event) {
-                  if (event.source !== frame.contentWindow) return;
-                  removeEventListener('message', heard);
-                  resolve(event.data.join(' '));
-                }
-                addEventListener('message', heard);
-                setTimeout(() => resolve('timeout'), 3000);
-              });
-              frame.src = new URL(path, '\(work.site.absoluteString)');
-              document.body.appendChild(frame);
-              return await result;
+        if firstFrame != nil {
+            try #require(bridge.open(context.uniqueIdentifier, in: controller))
+            try #require(controller.root.sidePanel.webView === panel)
+        }
+        try await body(panel, work, context, controller.root.sidePanel)
+    }
+
+    @Test func privatePanelDoesNotRegisterANonprivateSender() async throws {
+        try await withPanel(isPrivate: true) { view, _, owner, _ in
+            let tabs = owner.openTabs.compactMap { $0 as? any WKWebExtensionTab }
+            #expect(!tabs.contains { $0.webView?(for: owner) === view })
+        }
+    }
+
+    @Test func panelSenderIsOnlyVisibleToItsOwnerAndLeavesWithThePanel() async throws {
+        try await withPanel { view, work, owner, panel in
+            let other = try await work.addProbe(legacy: false)
+            let senders = owner.openTabs.compactMap { $0 as? any WKWebExtensionTab }.filter { $0.webView?(for: owner) === view }
+            try #require(senders.count == 1)
+            let sender = senders[0]
+            #expect(sender.webView?(for: other) == nil)
+            #expect(!other.openTabs.contains { ($0 as AnyObject) === sender })
+            panel.clear()
+            #expect(!owner.openTabs.contains { ($0 as AnyObject) === sender })
+        }
+    }
+
+    /// The first inline script sends before the panel finishes loading, without a retry or a warm-up message (#668).
+    @Test(arguments: ["external/start", "external/port"])
+    func firstSidePanelFrameReceivesAnExternalReply(path: String) async throws {
+        guard #available(macOS 15.4, *) else { return }
+        try await withPanel(firstFrame: path) { panel, _, _, _ in
+            for _ in 0..<200 {
+                if let title = panel.title, title.hasPrefix("received ") || title.hasPrefix("failed: ") || title == "missing reply" { break }
+                try await Task.sleep(for: .milliseconds(50))
             }
-            return [typeof chrome.runtime.getURL, await check('/external/check'), await check('/unlisted')];
-            """, contentWorld: .page) as? [String]
-        #expect(answer == ["function", "function function undefined", "undefined undefined undefined"])
+            #expect(panel.title == (path == "external/port" ? "received first port message" : "received first frame"))
+        }
+    }
+
+    /// A side panel can embed a site that talks to its extension through Chrome's external messaging API (#668).
+    @Test func onlyListedSidePanelFramesGetChromeMessaging() async throws {
+        guard #available(macOS 15.4, *) else { return }
+        try await withPanel { panel, work, _, _ in
+            for _ in 0..<100 where panel.isLoading || panel.title != "page" { try await Task.sleep(for: .milliseconds(50)) }
+            try #require(panel.title == "page")
+            let answer = try await panel.callAsyncJavaScript("""
+                async function check(path) {
+                  const frame = document.createElement('iframe');
+                  const result = new Promise(resolve => {
+                    function heard(event) {
+                      if (event.source !== frame.contentWindow) return;
+                      removeEventListener('message', heard);
+                      resolve(event.data.join(' '));
+                    }
+                    addEventListener('message', heard);
+                    setTimeout(() => resolve('timeout'), 3000);
+                  });
+                  frame.src = new URL(path, '\(work.site.absoluteString)');
+                  document.body.appendChild(frame);
+                  return await result;
+                }
+                return [typeof chrome.runtime.getURL, await check('/external/check'), await check('/unlisted')];
+                """, contentWorld: .page) as? [String]
+            #expect(answer == ["function", "function function undefined", "undefined undefined undefined"])
+        }
     }
 
     // MARK: Installs and updates

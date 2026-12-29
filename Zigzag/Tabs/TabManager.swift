@@ -2432,6 +2432,45 @@ final class TabManager {
         }
     }
 
+    /// Picked tabs move together among the tabs of one space: they land as one block in the order they show, the
+    /// dragged one at `index` and `parent`, and the picked tabs keep the parents they have among themselves. A tab
+    /// under a picked one that isn't picked stays where it was, one level up. One picked tab whose run is not picked
+    /// moves alone the same way.
+    func movePickedTabs(_ picked: [Tab], around dragged: Tab, to index: Int, parent: UUID?, group: UUID?) {
+        guard dragged.bookmarkID == nil else { return }
+        let space = dragged.spaceID
+        let ids = picked.filter { $0.spaceID == space && self.tab(with: $0.id) === $0 }.map(\.id)
+        let block = Set(ids)
+        let nodes = treeNodes(in: space)
+        guard !block.isEmpty, nodes.contains(where: { $0.id == dragged.id }) else { return }
+        let parents = Dictionary(nodes.compactMap { node in node.parent.map { (node.id, $0) } },
+                                 uniquingKeysWith: { first, _ in first })
+        let moving = nodes.filter { block.contains($0.id) }
+        var rest = nodes.filter { !block.contains($0.id) }
+        // The tabs left behind move up past every picked tab above them, and keep their places.
+        for i in rest.indices {
+            var up = rest[i].parent
+            var seen: Set<UUID> = []
+            while let id = up, block.contains(id), seen.insert(id).inserted { up = parents[id] ?? nil }
+            rest[i].parent = up
+        }
+        // `index` is where the dragged tab lands in the list without the picked tabs; the block starts above it.
+        let offset = moving.firstIndex { $0.id == dragged.id } ?? 0
+        let at = min(max(index - offset, 0), rest.count)
+        let anchor = TabTree.parent(at: at, preferring: parent, in: rest)
+        let placed = moving.map { node -> TabTree.Node in
+            if node.id == dragged.id { return TabTree.Node(id: node.id, parent: anchor) }
+            // Under the nearest picked tab above it: a picked tab whose parent stays behind is not left at the top.
+            let above = TabTree.nearestMovingAncestor(of: node.id, in: block, nodes: nodes)
+            return TabTree.Node(id: node.id, parent: above)
+        }
+        var result = rest
+        result.insert(contentsOf: placed, at: at)
+        applyTree(TabTree.repaired(result), in: space)
+        for id in ids { tab(with: id)?.groupID = group }
+        structureChanged()
+    }
+
     // MARK: Duplicates
 
     static func normalize(_ url: URL) -> String {
@@ -2811,17 +2850,12 @@ final class TabManager {
         case .pinned, .folder:
             if manySpaces, !isPrivate { can.insert(.moveToSpace) }
         case .favorites:
-            // The one difference between places: a favorite belongs to every space of its profile, so it has no
-            // space to move to.
+            // The one difference between places: a single favorite belongs to every space of its profile, so it has
+            // no space to move to. A picked set can move to another profile's space, and its Favorites with it.
+            if picked.count > 1, manySpaces, !isPrivate { can.insert(.moveToSpace) }
             break
         }
         guard !isPrivate else { return can }
-        if picked.count > 1, picked.contains(where: { item in
-            switch item {
-            case .bookmark, .folder: true
-            default: false
-            }
-        }) { can.insert(.pickedToTabs) }
         switch place {
         case .tabs: can.formUnion([.move(.pinned), .move(.favorites)])
         case .pinned:
@@ -2830,6 +2864,16 @@ final class TabManager {
             if Library.shared.spaceID(ofBookmark: page.id) != nil { can.insert(.showAsTile) }
         case .folder: can.formUnion([.move(.tabs), .move(.favorites), .move(.folder), .move(.pinned), .remove])
         case .favorites: can.formUnion([.move(.tabs), .move(.pinned), .remove])
+        }
+        if picked.count > 1, picked.contains(where: { item in
+            switch item {
+            case .bookmark, .folder: true
+            default: false
+            }
+        }) {
+            can.insert(.pickedToTabs)
+            // The picked set moves to Tabs as one; a single page's Move to Tabs is not offered beside it.
+            can.remove(.move(.tabs))
         }
         return can
     }
@@ -3591,6 +3635,43 @@ final class TabManager {
         return tabs(in: tab.spaceID).filter { ids.contains($0.id) }
     }
 
+    /// The tabs a picked set carries. `expandingRuns` is true for a plain drag of an unmarked row: a picked tab with
+    /// no picked tab above it and none below it takes its whole run. An explicit pick passes false, so exactly the
+    /// marked tabs move; the tabs folded away under a picked collapsed tab come too, because they cannot be seen or
+    /// unmarked. A picked tab inside another's run never carries its own run.
+    func pickedRunIDs(_ picked: Set<UUID>, expandingRuns: Bool = true) -> Set<UUID> {
+        guard !picked.isEmpty else { return [] }
+        guard expandingRuns else {
+            // The tabs hidden by a picked row's fold are part of the set it shows: carrying them is carrying what
+            // the user picked, not expanding the run.
+            var ids = picked
+            for id in picked {
+                guard let tab = tab(with: id), tab.isCollapsed else { continue }
+                ids.formUnion(nestedTabs(under: tab).map(\.id))
+            }
+            return ids
+        }
+        var ids = picked
+        for id in picked {
+            guard let pickedTab = tab(with: id) else { continue }
+            var ancestor = pickedTab.parentID
+            var seen: Set<UUID> = []
+            var hasPickedAncestor = false
+            while let above = ancestor, seen.insert(above).inserted {
+                if picked.contains(above) {
+                    hasPickedAncestor = true
+                    break
+                }
+                ancestor = tab(with: above)?.parentID
+            }
+            guard !hasPickedAncestor else { continue }
+            let nested = nestedTabs(under: pickedTab)
+            guard nested.allSatisfy({ !picked.contains($0.id) }) else { continue }
+            ids.formUnion(nested.map(\.id))
+        }
+        return ids
+    }
+
     /// What closing this tab closes: with the tabs under it folded away, all of them too, in list order (#155); else
     /// it alone, and they move up a level.
     func closing(_ tab: Tab) -> [Tab] {
@@ -3862,13 +3943,21 @@ final class TabManager {
             guard let tab = byID[id] else { continue }
             let unseen = now - tab.lastSeen
             // A favorite or a site kept awake sleeps only for memory, however long unseen.
-            let shielded = tab.isFavorite || KeepAwake.isOn(for: tab.url)
-            let reason = unseen > (after.idle ?? .infinity) && !shielded ? after.reason
+            let favorite = tab.isFavorite, keptAwake = KeepAwake.isOn(for: tab.url)
+            let reason = unseen > (after.idle ?? .infinity) && !favorite && !keptAwake ? after.reason
                 : memory != .normal ? TabSleep.memoryReason : "more than \(TabSleep.crowd) tabs awake"
-            // A few at a time; one you've gone back to meanwhile stays awake.
+            // A visit, playback or new site choice can intervene even while WebKit takes the snapshot.
+            // Only a protected page already picked by TabSleep under critical pressure can give way.
+            let seen = tab.lastSeen
             TabSleep.queue.add(tab.id) { [weak tab] in
                 guard let tab, Self.mayStillSleep(tab) else { return }
-                tab.suspend(because: reason)
+                tab.suspend(because: reason, chosen: false, refused: nil, stillEligible: { page in
+                    guard page.lastSeen == seen, !page.notifiesUser else { return false }
+                    let critical = MemoryPressure.shared.level == .critical
+                    if page.isFavorite && !(favorite && critical) { return false }
+                    if KeepAwake.isOn(for: page.url) && !(keptAwake && critical) { return false }
+                    return true
+                })
             }
         }
         // Each space keeps the page it shows out of the archive, as before.

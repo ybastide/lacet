@@ -9,7 +9,8 @@ Bunlar Zigzag’in CHANGELOG.md’den çevrilen Türkçe sürüm notlarıdır. U
 - Erişim belirteci olan bir GitHub canlı klasörü artık 5 dakikada bir güncellenir. Önceden her canlı klasör 30 dakikada bir güncelleniyordu; akışlar ve belirteci olmayan GitHub canlı klasörleri hâlâ öyle güncellenir, Düşük Güç Modu da hepsini hâlâ saatte bire indirir.
 - Bir canlı klasörün yüklenmemiş sayfasında artık onu klasörden çıkaran bir düğme var: bir sayfanın × düğmesini bir kez tıklayarak sayfayı bellekten çıkarın, bir kez daha tıklayarak kaldırın. Kaldırdığınız sayfa, klasör bir sonraki güncellendiğinde geri gelmez.
 - Bu çatal artık Lacet adını taşıyor ve kendi simgesine sahip; Zigzag’in marka politikası çatallardan bunu istiyor. Ayarlar ve veriler, Zigzag’inkilerden ayrı, kendi klasöründe tutulur.
-- Artık AppleScript ile sekme grupları oluşturabilir, adlarını değiştirebilir, gruplara sekme ekleyip çıkarabilir ve sayfaları açmadan kayıtlı grupları listeleyebilirsiniz. ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- Bir siteye kamerayı, mikrofonu ya da konumunuzu kullanma, bildirim gönderme veya ekranınızı paylaşma iznini bir günlüğüne verebilirsiniz. İzni süre dolmadan Site Ayarları veya Ayarlar › Gizlilik › Site İzinleri bölümünden geri alabilirsiniz. [Lakeland97](https://github.com/Lakeland97)’e teşekkürler. ([#1018](https://github.com/ZigaoWang/zigzag/issues/1018))
+- Yardım › Tanılama Kaydını Başlat (10 Saniye) ile bir sorun oluştuğunda Zigzag’in ne yaptığını kısa süreliğine kaydedebilirsiniz. Dosya siz paylaşana kadar Mac’inizde kalır. Raporunuza eklemek için dosyayı Finder’dan e-postanıza veya GitHub’daki sorun bildirimine sürükleyin. [Lakeland97](https://github.com/Lakeland97)’ye teşekkürler. ([#1042](https://github.com/ZigaoWang/zigzag/issues/1042))
 
 ### Düzeltmeler
 - Yapay zekâ uygulamaları, izin verecek olsanız bile, sırlarınızı içeren dosyaların daha fazlasını artık yükleyemez: `.env` dosyaları, özel anahtarlar, kabuk geçmişi, `~/.aws` ve `~/.config` gibi kimlik bilgisi klasörleri, parola yöneticilerinin verileri, Mail, Mesajlar ve diğer uygulamaların özel verileri. Önceden yalnızca anahtar zincirleri, SSH ve GPG anahtarları, Zigzag’in verileri ve diğer tarayıcıların profilleri tutuluyordu. Bir uygulama tek bir dosya yüklemek istediğinde, soru artık yalnızca adını değil, nerede olduğunu da gösteriyor.
@@ -19,9 +20,10 @@ Bunlar Zigzag’in CHANGELOG.md’den çevrilen Türkçe sürüm notlarıdır. U
 - Mac’inizin Klavye ayarlarında “Klavye ile dolaşma” açıkken simgelere daraltılan kenar çubuğu artık pencere açılırken daraltılmış kalıyor. Önceden kendiliğinden sayfanın üzerine çıkabiliyordu.
 - Reklam engelleme kapalıyken Zigzag artık reklam filtresi listelerini indirmiyor. Önceden her durumda alıp güncelliyordu; şimdi reklam engellemeyi açtığınızda indiriliyor, kapattığınızda güncellenmeleri duruyor.
 - Ayarlar › Ağ artık adresleri seçtiğiniz Güvenli DNS sunucusu yerine Mac’inizin iCloud Özel Geçişi gibi kendi şifreli DNS’i aradığında bunu belirtiyor. Önceden bu durumda da seçtiğiniz sunucu gösteriliyordu. macOS her zaman kendi şifreli DNS’ine öncelik verir ve bu değişmedi.
-- Sayfa yüklenirken reklam engellemeyi kapatırsanız Zigzag artık yükleme tamamlandığında sayfanın filtrelerini yeniden uygulamıyor. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- Geçmişteki arama sonuçlarında bir silme işlemini geri aldığınızda ok tuşlarıyla seçili sayfadan devam edebilirsiniz. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- Belgeye döndüğünüzde Göz At hâlâ belgeyi yüklüyor olsa bile büyütme oranını hemen sıfırlayabilirsiniz. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Siteler arası takibi önleme tüm profillerde yeniden etkin. Site Ayarları’nda her site için gömülü oturum açmaya izin verebilir veya tüm üçüncü taraf çerezlerini engelleyebilirsiniz. [Lakeland97](https://github.com/Lakeland97)’e teşekkürler. ([#801](https://github.com/ZigaoWang/zigzag/issues/801))
+- Tam ekranda pencere düğmeleri gri şerit olmadan çubuğun veya sayfanın üzerinde görünür. Otomatik gizlenen adres çubuğu da düğmelerle birlikte görünür ve kaybolur. ([#1083](https://github.com/ZigaoWang/zigzag/issues/1083))
+- Siz video izlerken WebKit sayfayı durdurursa Zigzag videoyu kaldığınız yere yakın bir noktaya getirebilir. Bunun için sayfa yeniden yüklendiğinde aynı videonun hazır olması gerekir. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- Çerezler silinirken başka bir sekmeye geçerseniz Zigzag artık o sekmeyi yeniden yüklemiyor.
 
 ## [1.1.0] - 2026-12-18
 
@@ -73,6 +75,8 @@ Bunlar Zigzag’in CHANGELOG.md’den çevrilen Türkçe sürüm notlarıdır. U
 - “Grubu Sabitle ve Kapat” seçeneği sekme grubunu klasör olarak sabitler ve sekmelerini kapatır. Sekmeleri geri getirmek için klasör menüsünden “Grubun Sabitlemesini Kaldır”ı seçin. ([#1074](https://github.com/ZigaoWang/zigzag/issues/1074))
 - Bu Space’teki arka plan sekmelerini uyutmak için bir sekmeye sağ tıklayıp “Diğer Sekmeleri Uykuya Al” seçeneğini belirleyin. Tahmini bellek kullanımını görmek için kenar çubuğunda çalışan bir sekmenin üzerine gelin. ([#1075](https://github.com/ZigaoWang/zigzag/issues/1075))
 - Artık kenar çubuğunu daralttığınızda sekme başlıklarının ilk birkaç harfi görünür kalır. Yalnızca simgeleri görmek için biraz daha daraltın.
+- Artık AppleScript ile sekme grupları oluşturabilir, adlarını değiştirebilir, gruplara sekme ekleyip çıkarabilir ve sayfaları açmadan kayıtlı grupları listeleyebilirsiniz. ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- ⌘ veya ⇧ tuşunu basılı tutarak favorileri, sabitlenmiş kutucukları ve kenar çubuğu satırlarını birlikte seçin. Seçimi başka bir bölüme, pencereye, Space’e veya profile sürükleyin. ⌘Z ile tek seferde geri alabilirsiniz. [datarip](https://github.com/datarip)’ye teşekkürler. ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009), [#569](https://github.com/ZigaoWang/zigzag/issues/569))
 
 ### Değişiklikler
 - Kenar çubuğunda sürüklenen sabitlenmiş sayfalar ve klasörler tam çizginin gösterdiği yere bırakılır. Açık bir klasörün adının hemen altına bırakılan satır en üstüne girer; son satırının altında bir adım sağa gitmek onu içeride tutar. Kapalı bir klasör, üzerinde sürüklemeyi beklettiğinizde açılır, liste üst ya da alt kenarına yaklaşınca kayar, boş bir klasör yerini korur ve tek bir ⌘Z taşımayı geri alır. Teşekkürler: [datarip](https://github.com/datarip). ([#729](https://github.com/ZigaoWang/zigzag/pull/729))
@@ -96,6 +100,7 @@ Bunlar Zigzag’in CHANGELOG.md’den çevrilen Türkçe sürüm notlarıdır. U
 - Giriş alanının altındaki parola menüsünün en altında, kayıtlı parolalarınızı açan bağlantının adı artık Parolaları Yönet. Önceden adı Parolalar'dı ve hemen üstünde Mac'in kendi listesini açan Parolalar… ile neredeyse aynıydı. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - Reklam engelleme, 24 Aralık tarihli EasyList, EasyPrivacy ve EasyList China listelerini kullanıyor. Öncekiler 8 Kasım tarihliydi. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - Bir hizmete gönderen indirme kuralının sayfası artık belirtecin parametrelere nasıl girdiğini söylüyor: {secret}, “Belirteç” alanındaki değerdir. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Sekme başlıkları görünüyorsa imleci üzerine getirdiğinizde kenar çubuğu seçtiğiniz genişlikte kalır. Yalnızca simgeler görünüyorsa genişlemeye devam eder.
 
 ### Düzeltmeler
 - Ekran kenarından açılan kenar çubuğunda işaretçiyi sabitlenmiş bir sekmenin ya da bir favorinin kutucuğunda bekletmek artık, bir sekme satırında olduğu gibi, sayfasını kenar çubuğunun yanına getiriyor. Bölünmüş Görünüm'ün ya da kutucuk grubunun kutucuğunda işaretçinin altındaki bölümün sayfası gelir. Bildirdiği için teşekkürler: [Lakeland97](https://github.com/Lakeland97). ([#982](https://github.com/ZigaoWang/zigzag/issues/982))
@@ -890,6 +895,38 @@ Bunlar Zigzag’in CHANGELOG.md’den çevrilen Türkçe sürüm notlarıdır. U
 - Bir sekmeyi kapatmak yanındaki uyuyan sekmeyi uyandıracaksa Zigzag mümkün olduğunda aynı Space’te hâlâ çalışan ve yakın zamanda kullandığınız bir sekmeye döner. ([#1076](https://github.com/ZigaoWang/zigzag/issues/1076))
 - Bir uzantının yan paneline yerleştirilen siteler artık uzantının izin vermesi hâlinde ona mesaj gönderebilir. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
 - Yazdırma veya PDF olarak kaydetme sırasında pencere yeniden çizildiğinde oluşabilen çökme düzeltildi. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- “Sayfayı Bellekten Çıkar” artık favori veya sabitlenmiş sayfayı tüm pencerelerde bellekten çıkarır. Geri aldığınızda sayfa yalnızca işlemi yaptığınız pencerede yeniden yüklenir. [datarip](https://github.com/datarip)’ye teşekkürler. ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009))
+- Sayfa yüklenirken reklam engellemeyi kapatırsanız Zigzag artık yükleme tamamlandığında sayfanın filtrelerini yeniden uygulamıyor. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Geçmişteki arama sonuçlarında bir silme işlemini geri aldığınızda ok tuşlarıyla seçili sayfadan devam edebilirsiniz. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Belgeye döndüğünüzde Göz At hâlâ belgeyi yüklüyor olsa bile büyütme oranını hemen sıfırlayabilirsiniz. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Çok sayıda video içeren sayfalarda bir videoyu yeniden oynattığınızda veya sesini kapattığınızda Zigzag daha az işlem yapar. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Sorun raporları artık bir uzantının görünür bir sayfayı ne zaman yeniden yüklemek istediğini gösterir. Sitenin ana makine adı rapora eklenir, gizli sekmeler dışarıda bırakılır. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- Normal pencerelerde, bir genişletmenin yan panelindeki sayfalar artık ilk mesajlarına yanıt alabiliyor. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- Geçiş anahtarlarını destekleyen telefon numarası alanlarında artık iletişim bilgileriyle birlikte geçiş anahtarları da gösteriliyor. ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- Siz yazarken Zigzag çerez bildirimlerini yeniden kontrol etmeden önce kısa bir süre bekler.
+- Sekme sabitlerken akıştan otomatik olarak güncellenen canlı klasörler artık listede görünmüyor. ([#1081](https://github.com/ZigaoWang/zigzag/issues/1081))
+- Yakınlaştırılmış sayfalarda adres çubuğu kaydırmayı daha iyi takip ediyor ve biraz yukarı kaydırdığınızda gizli kalıyor. Yerel geliştirme sayfasından bölünmüş görünüme kaydırarak geçerken geliştirici araç çubuğunun yerinde artık boşluk kalmıyor. ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- Sayfanın üst kenarını geçerek kaydırdığınızda adres çubuğunun arka planı artık kesilmiyor. ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- Resim İçinde Resim kapanırken başka bir video tam ekrana geçerse sayfa ekran kenarındaki önizlemeye taşınmadan kendi penceresinde kalır. Ekran kenarındaki önizleme videoyu taşımadan önce Resim İçinde Resim’in kapanmasını bekler. [Lakeland97](https://github.com/Lakeland97)’ye teşekkürler. ([#1017](https://github.com/ZigaoWang/zigzag/issues/1017))
+- Giriş önerileri göründükten sonra site geçiş anahtarı isterse anahtarlarınızı görmek için alana tekrar tıklayın. ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- Geri yüklenen bir web uygulaması arka planda başlatılamazsa uygulamayı yeniden açtığınızda penceresi ilk denemede öne gelir.
+- Daha önce algılanan bir klipten ses geliyorsa Zigzag ses kaynağını bulmak için tüm sayfayı yeniden taramaz. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Mesaj yazarken Zigzag artık çerez bildirimleri için tüm sayfayı yeniden taramıyor.
+- Uzun sohbetlerde yazmaya ara verip devam ettiğinizde Zigzag çerez bildirimlerini ararken ilk harf daha hızlı görünüyor.
+- Başka bir penceredeki menü artık Return veya Esc tuşlarını yakalamıyor.
+- Bir sekme uykuya geçmek üzereyken sekmeye dönerseniz veya sekmede ses çalarsa Zigzag sekmeyi etkin tutar. Sekmeyi favorilere eklerseniz, bildirimlere izin verirseniz veya Zigzag’dan siteyi etkin tutmasını isterseniz de sekme açık kalır.
+- Akıştaki tüm videolar duraklatıldığında Zigzag artık her kaydırmada videoları tek tek kontrol etmiyor. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Akışta bir videodan diğerine geçtiğinizde Zigzag artık her oynatıcıda iki kez video aramıyor. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Bir dosyayı Zigzag’da indirmeyi seçerseniz aynı indirme kuralı o dosya için tekrar sormaz.
+- Bir uzantı yeni oluşturduğu dosya henüz hazır olmadan indirme işlemini başlatırsa Zigzag bir kez daha dener.
+- Mac’inizin saati geri alındığında uzantılar hemen yeniden çalışabilir.
+- Esc tuşu PDF'yi veya okuma görünümünü kapatmadan onay penceresini kapatır.
+- Yeniden yüklemeyi durdurup hemen tekrar denerseniz Zigzag formu yeniden göndermeden önce tekrar onay ister.
+- İzin isteği açıkken WebRTC’yi engellerseniz bu istekte İzin Ver’e tıklamak artık engeli kaldırmaz.
+- WebRTC engeli artık açılır pencereleri açan sekmeyi kapatmış olsanız bile bu pencerelerde geçerli.
+- Bir sekmeyi başka bir profile taşıdığınızda o sekmenin açtığı pencereler ilk profilin izinlerini korur.
+- Bir uzantı başlatılamazsa Zigzag, yan panel uzantıya ihtiyaç duyduğunda bir kez daha dener. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- Sekme uyandıktan sonra Geri veya İleri ile bir video ya da podcast bölümüne geçtiğinizde oynatıcı o bölüme atladıysa Zigzag artık sayfayı yeniden yüklemiyor.
 
 ## [1.0.1] - 2026-12-20
 
