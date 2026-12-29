@@ -107,6 +107,7 @@ final class WebAppWindowController: NSWindowController, NSWindowDelegate {
         window.tabbingMode = .disallowed
         window.setFrame(frame, display: false)
         super.init(window: window)
+        DebugRecording.record(.windowOpened, "app window", site: tab.url?.host(), isPrivate: tab.isPrivate)
         window.delegate = self
         window.contentView = root
         window.title = app.name
@@ -444,6 +445,7 @@ final class WebAppWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        DebugRecording.record(.windowClosed, "app window", site: tab.url?.host(), isPrivate: tab.isPrivate)
         isClosing = true
         // Closed while hidden (removed in Settings): nothing else would bring them back.
         showHiddenPopups()
@@ -484,6 +486,11 @@ extension WebAppWindowController {
     /// This window as Zigzag's own restart brings it back: its page and back/forward list.
     var savedForRelaunch: UpdateRelaunch.WebAppWindow {
         UpdateRelaunch.WebAppWindow(id: app.id, url: tab.url ?? app.url, interactionState: tab.interactionStateForSaving)
+    }
+
+    /// No startup request will arrive. The next request is the person opening the app.
+    func launcherFailedToStart() {
+        launcherAsksAsItStarts = false
     }
 
     /// Opens one again as it was, and its small app behind it for its Dock icon. An app that's gone stays gone.

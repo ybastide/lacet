@@ -141,20 +141,26 @@ final class Autofill: NSObject, WKScriptMessageHandler {
                   let field = Self.fieldRect(body, in: webView) else { hide(); return }
             // Only visible fields; never open the menu for one scrolled away or offscreen.
             guard Self.isInView(field, viewport: webView.bounds.size) else { hide(); return }
-            // A click in the field its menu is open for leaves the menu as it is (#378).
-            if menu != nil, let target, target.webView === webView, target.origin == origin, Self.isSameField(field, self.field) { debugLog("autofill menu kept"); return }
+            // Keep the open menu on a second click (#378). A site may have started waiting for a
+            // passkey since the first click, so check just that offer on a WebAuthn field (#559).
+            if let menu, let target, target.webView === webView, target.origin == origin, Self.isSameField(field, self.field) {
+                guard passkeysHere else { return }
+                let current = generation
+                Task {
+                    guard let items = await menu.addingLatePasskeys(in: webView, origin: origin, suggestions: .shared),
+                          current == self.generation, self.menu === menu, !menu.isPointerInside,
+                          Origin(webView.url) == origin, Self.isInFront(webView) else { return }
+                    self.show(items, under: self.field, in: webView, frame: target.frame, origin: origin)
+                }
+                return
+            }
             focusedByUser = body["byUser"] as? Bool == true
             let frame = message.frameInfo
             #if DEBUG
             lastFrame = frame
             #endif
             let current = generation
-            // A name, email, phone or address field: offer your card from Contacts. Read only once you pick it.
-            if body["isForm"] as? Bool == true {
-                guard fills, Self.fillsForms(in: Self.owner(of: webView)) else { hide(); return }
-                show([.contact], under: field, in: webView, frame: frame, origin: origin)
-                return
-            }
+            let isForm = body["isForm"] as? Bool == true
             let isNew = body["isNew"] as? Bool == true
             let isPrivate = Self.isPrivate(webView)
             if isNew {
@@ -164,6 +170,12 @@ final class Autofill: NSObject, WKScriptMessageHandler {
             Task {
                 let passkeys = passkeysHere ? await PasskeySuggestions.shared.items(in: webView, origin: origin) : []
                 guard current == self.generation else { return }
+                if isForm {
+                    let items = Self.formItems(passkeys: passkeys, offerContact: fills && Self.fillsForms(in: Self.owner(of: webView)))
+                    guard !items.isEmpty else { self.hide(); return }
+                    self.show(items, under: field, in: webView, frame: frame, origin: origin)
+                    return
+                }
                 // Zigzag doesn't fill passwords here: the passkeys alone, or no menu.
                 guard fills else {
                     if passkeys.isEmpty { self.hide() } else { self.show(passkeys, under: field, in: webView, frame: frame, origin: origin) }
@@ -227,6 +239,13 @@ final class Autofill: NSObject, WKScriptMessageHandler {
             }
         default: break
         }
+    }
+
+    /// A phone field marked "tel webauthn" can offer both. Keep My Card available without
+    /// looking up passwords for a contact field. Contacts is read only when the row is picked.
+    static func formItems(passkeys: [AutofillMenu.Item], offerContact: Bool) -> [AutofillMenu.Item] {
+        guard offerContact else { return passkeys }
+        return passkeys.prefix(AutofillMenu.maxRows - 1) + [.contact]
     }
 
     /// The rows for the logins that may fill on `origin`: those saved for this host, newest used first, then one quiet
@@ -1352,6 +1371,31 @@ final class AutofillMenu: FloatingPanelView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Reuse the rows already loaded, leaving the menu alone unless a passkey row can be added.
+    func addingLatePasskeys(in webView: WKWebView, origin: Origin, suggestions: PasskeySuggestions) async -> [Item]? {
+        // Keep the highlighted row in place if the user starts navigating during the lookup.
+        guard selection < 0 else { return nil }
+        let items = rows.map(\.item)
+        for item in items {
+            switch item {
+            case .passkey, .allowPasskeys, .generate, .note: return nil
+            case .login(let login) where login.origin.host != origin.host: return nil // Already showing other sites.
+            default: break
+            }
+        }
+        let passkeys = await suggestions.items(in: webView, origin: origin)
+        guard selection < 0, !passkeys.isEmpty else { return nil }
+        if case .contact = items.first { return Autofill.formItems(passkeys: passkeys, offerContact: true) }
+        let logins = items.flatMap { item -> [Credential] in
+            switch item {
+            case .login(let login): [login]
+            case .elsewhere(let others): others
+            default: []
+            }
+        }
+        return Autofill.menuItems(logins, on: origin, passkeys: passkeys)
+    }
 
     private let footerHeight = Tokens.Space.x8
 

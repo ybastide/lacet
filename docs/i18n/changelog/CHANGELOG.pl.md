@@ -9,7 +9,8 @@ To informacje o wersjach Zigzag po polsku, przetłumaczone z CHANGELOG.md. Aplik
 - Folder na żywo GitHub z tokenem dostępu aktualizuje się teraz co 5 minut. Wcześniej każdy folder na żywo aktualizował się co 30 minut; kanały i foldery na żywo GitHub bez tokenu nadal tak działają, a tryb niskiego zużycia energii nadal ogranicza wszystkie do jednego razu na godzinę.
 - Niewczytana strona folderu na żywo ma teraz przycisk, który usuwa ją z folderu: kliknij × strony raz, aby ją zwolnić, i jeszcze raz, aby ją usunąć. Usunięta strona nie wraca przy następnej aktualizacji folderu.
 - Ten fork nazywa się teraz Lacet i ma własną ikonę, czego polityka znaków towarowych Zigzag wymaga od forków. Ustawienia i dane są w osobnym folderze, oddzielnie od danych Zigzag.
-- Za pomocą AppleScript można teraz tworzyć grupy kart i zmieniać ich nazwy, dodawać karty do grup i wyjmować je z nich oraz wyświetlać listę zapisanych grup bez otwierania stron. ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- Możesz na jeden dzień zezwolić witrynie na korzystanie z kamery, mikrofonu lub lokalizacji, wysyłanie powiadomień albo udostępnianie ekranu. Zgodę możesz cofnąć wcześniej w panelu Ustawienia witryny lub w sekcji Ustawienia › Prywatność › Uprawnienia witryn. Dziękujemy [Lakeland97](https://github.com/Lakeland97). ([#1018](https://github.com/ZigaoWang/zigzag/issues/1018))
+- Opcja „Pomoc › Rozpocznij zapis diagnostyczny (10 sekund)” pozwala przez kilka sekund rejestrować, co robił Zigzag w chwili wystąpienia problemu. Plik zostaje na Macu, dopóki go nie udostępnisz. Aby dołączyć go do raportu, przeciągnij go z Findera do wiadomości e-mail lub zgłoszenia na GitHubie. Podziękowania dla [Lakeland97](https://github.com/Lakeland97). ([#1042](https://github.com/ZigaoWang/zigzag/issues/1042))
 
 ### Naprawiono
 - Aplikacje AI nie mogą już wysyłać kolejnych plików zawierających Twoje sekrety, nawet gdybyś na to zezwolił: plików `.env`, kluczy prywatnych, historii powłoki, folderów z danymi logowania, takich jak `~/.aws` i `~/.config`, danych menedżerów haseł, aplikacji Mail i Wiadomości oraz prywatnych danych innych aplikacji. Wcześniej zatrzymywane były tylko pęki kluczy, klucze SSH i GPG, dane Zigzaga oraz profile innych przeglądarek. Gdy aplikacja prosi o wysłanie jednego pliku, pytanie pokazuje teraz także jego położenie, a nie tylko nazwę.
@@ -19,9 +20,10 @@ To informacje o wersjach Zigzag po polsku, przetłumaczone z CHANGELOG.md. Aplik
 - Gdy w ustawieniach klawiatury Maca włączona jest „Nawigacja klawiaturą”, pasek boczny zwinięty do ikon pozostaje teraz zwinięty po otwarciu okna. Wcześniej mógł sam wysunąć się nad stronę.
 - Gdy blokowanie reklam jest wyłączone, Zigzag nie pobiera już list filtrów reklam. Wcześniej pobierał je i aktualizował w każdym przypadku; teraz są pobierane po włączeniu blokowania reklam i przestają być aktualizowane po jego wyłączeniu.
 - Ustawienia › Sieć informują teraz, gdy adresy wyszukuje własny szyfrowany DNS Twojego Maca, na przykład Przekazywanie prywatne iCloud, a nie wybrany serwer bezpiecznego DNS. Wcześniej także wtedy widniał tam wybrany serwer. macOS zawsze daje pierwszeństwo własnemu szyfrowanemu DNS i to się nie zmieniło.
-- Po wyłączeniu blokowania reklam podczas wczytywania strony Zigzag nie włącza już ponownie jej filtrów po zakończeniu wczytywania. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- Po cofnięciu usunięcia w wynikach wyszukiwania w historii klawisze strzałek pozwalają kontynuować nawigację od zaznaczonej strony. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- Po powrocie do dokumentu możesz od razu wyzerować powiększenie, nawet gdy Szybki przegląd nadal wczytuje dokument. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Ochrona przed śledzeniem między witrynami znów jest włączona we wszystkich profilach. W ustawieniach witryny możesz zezwolić na logowanie przez osadzony formularz lub zablokować wszystkie pliki cookie innych firm w tej witrynie. Dziękujemy [Lakeland97](https://github.com/Lakeland97). ([#801](https://github.com/ZigaoWang/zigzag/issues/801))
+- Na pełnym ekranie przyciski okna pojawiają się nad paskiem lub stroną bez szarego tła. Automatycznie ukrywany pasek adresu pojawia się i znika razem z nimi. ([#1083](https://github.com/ZigaoWang/zigzag/issues/1083))
+- Jeśli WebKit zatrzyma stronę podczas oglądania filmu, Zigzag może wrócić w okolice miejsca, w którym przerwano oglądanie. Ten sam film musi być gotowy do odtworzenia po ponownym wczytaniu strony. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- Jeśli podczas usuwania plików cookie przełączysz się na inną kartę, Zigzag nie będzie już jej odświeżać.
 
 ## [1.1.0] - 2026-12-18
 
@@ -73,6 +75,8 @@ To informacje o wersjach Zigzag po polsku, przetłumaczone z CHANGELOG.md. Aplik
 - Opcja „Przypnij i zamknij grupę” zapisuje grupę jako przypięty folder i zamyka jej karty. Aby je przywrócić, wybierz „Odepnij grupę” w menu folderu. ([#1074](https://github.com/ZigaoWang/zigzag/issues/1074))
 - Kliknij kartę prawym przyciskiem i wybierz „Uśpij pozostałe karty”, aby uśpić karty działające w tle w tej przestrzeni. Najedź na działającą kartę na pasku bocznym, aby zobaczyć szacowane zużycie pamięci. ([#1075](https://github.com/ZigaoWang/zigzag/issues/1075))
 - Teraz możesz zwęzić pasek boczny tak, by nadal było widać początek tytułu każdej karty. Zwęź go jeszcze trochę, a zostaną same ikony.
+- Za pomocą AppleScript można teraz tworzyć grupy kart i zmieniać ich nazwy, dodawać karty do grup i wyjmować je z nich oraz wyświetlać listę zapisanych grup bez otwierania stron. ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- Klikaj z wciśniętym klawiszem ⌘ lub ⇧, aby zaznaczyć razem ulubione, przypięte kafelki i wiersze paska bocznego. Przeciągnij je do innej sekcji, okna, przestrzeni lub profilu. Jedno ⌘Z cofa przeniesienie. Dziękujemy [datarip](https://github.com/datarip). ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009), [#569](https://github.com/ZigaoWang/zigzag/issues/569))
 
 ### Zmieniono
 - Przypięte strony i foldery przeciągane na pasku bocznym trafiają dokładnie tam, gdzie pokazuje linia. Upuszczony tuż pod nazwą otwartego folderu wiersz trafia na jego początek; pod ostatnim wierszem krok w prawo zostawia go w środku. Zamknięty folder otwiera się, gdy przytrzymasz nad nim przeciąganie, lista przewija się przy górnej lub dolnej krawędzi, pusty folder zachowuje swoje miejsce, a jedno ⌘Z cofa przeniesienie. Podziękowania dla [datarip](https://github.com/datarip). ([#729](https://github.com/ZigaoWang/zigzag/pull/729))
@@ -96,6 +100,7 @@ To informacje o wersjach Zigzag po polsku, przetłumaczone z CHANGELOG.md. Aplik
 - Na dole menu haseł pod polem logowania link do zachowanych haseł nazywa się teraz „Zarządzaj hasłami”. Wcześniej nazywał się „Hasła”, prawie tak samo jak „Hasła…” nad nim, które otwiera listę samego Maca. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - Blokowanie reklam używa list EasyList, EasyPrivacy i EasyList China z 24 grudnia. Poprzednie były z 8 listopada. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - Arkusz reguły pobierania, która wysyła do usługi, mówi teraz, jak token trafia do parametrów: {secret} to zawartość pola „Token”. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Gdy widać tytuły kart, pasek boczny zachowuje wybraną szerokość po najechaniu wskaźnikiem. Nadal się rozszerza, gdy widać tylko ikony.
 
 ### Naprawiono
 - Na pasku bocznym z krawędzi ekranu wskaźnik zatrzymany na kafelku przypiętej karty lub ulubionej strony wysuwa teraz jej stronę obok paska, tak jak na wierszu karty. Na kafelku Split View lub grupy kafelków wysuwa się strona części pod wskaźnikiem. Podziękowania dla [Lakeland97](https://github.com/Lakeland97) za zgłoszenie. ([#982](https://github.com/ZigaoWang/zigzag/issues/982))
@@ -890,6 +895,38 @@ To informacje o wersjach Zigzag po polsku, przetłumaczone z CHANGELOG.md. Aplik
 - Jeśli zamknięcie karty wybudziłoby sąsiednią kartę, Zigzag w miarę możliwości wraca do ostatnio używanej karty, która nadal działa w tej samej przestrzeni. ([#1076](https://github.com/ZigaoWang/zigzag/issues/1076))
 - Witryny osadzone w panelu bocznym rozszerzenia mogą teraz wysyłać do niego wiadomości, jeśli rozszerzenie na to zezwala. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
 - Naprawiono awarię podczas odświeżania okna w trakcie drukowania lub zapisywania pliku PDF. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Polecenie „Zwolnij stronę” zwalnia ulubioną lub przypiętą stronę we wszystkich oknach. Cofnięcie wczytuje ją ponownie tylko w oknie, w którym użyto polecenia. Dziękujemy [datarip](https://github.com/datarip). ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009))
+- Po wyłączeniu blokowania reklam podczas wczytywania strony Zigzag nie włącza już ponownie jej filtrów po zakończeniu wczytywania. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Po cofnięciu usunięcia w wynikach wyszukiwania w historii klawisze strzałek pozwalają kontynuować nawigację od zaznaczonej strony. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Po powrocie do dokumentu możesz od razu wyzerować powiększenie, nawet gdy Szybki przegląd nadal wczytuje dokument. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Na stronach z wieloma filmami Zigzag wykonuje mniej operacji przy ponownym odtwarzaniu lub wyciszaniu filmu. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Raporty o problemach pokazują teraz, kiedy rozszerzenie zażądało ponownego wczytania widocznej strony. Zawierają nazwę hosta i pomijają karty prywatne. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- W zwykłych oknach strony w panelu bocznym rozszerzenia mogą teraz otrzymać odpowiedź już na pierwszą wiadomość. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- Pola numeru telefonu obsługujące klucze dostępu wyświetlają je teraz obok danych kontaktowych. ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- Podczas pisania Zigzag chwilę czeka, zanim ponownie sprawdzi, czy pojawił się baner plików cookie.
+- Podczas przypinania karty na liście nie pojawiają się już foldery na żywo aktualizowane automatycznie z kanału. ([#1081](https://github.com/ZigaoWang/zigzag/issues/1081))
+- Na powiększonych stronach pasek adresu lepiej podąża za przewijaniem i pozostaje ukryty po lekkim przewinięciu w górę. Po przesunięciu z lokalnej strony deweloperskiej do widoku podzielonego nie zostaje już luka po pasku narzędzi deweloperskich. ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- Pasek adresu zachowuje tło po przewinięciu poza górną krawędź strony. ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- Jeśli inny film przejdzie w tryb pełnoekranowy podczas zamykania obrazu w obrazie, podgląd przy krawędzi ekranu pozostawi stronę w jej oknie. Podgląd przy krawędzi ekranu przenosi film dopiero po zamknięciu okna obrazu w obrazie. Dziękujemy [Lakeland97](https://github.com/Lakeland97). ([#1017](https://github.com/ZigaoWang/zigzag/issues/1017))
+- Jeśli witryna poprosi o klucz dostępu po wyświetleniu podpowiedzi logowania, kliknij ponownie pole, aby zobaczyć swoje klucze. ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- Jeśli przywrócona aplikacja internetowa nie uruchomi się w tle, jej okno pojawi się na pierwszym planie już przy pierwszej próbie ponownego otwarcia.
+- Gdy wykryty wcześniej klip odtwarza dźwięk, Zigzag nie przeszukuje ponownie całej strony w poszukiwaniu źródeł dźwięku. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Podczas pisania wiadomości Zigzag nie przeszukuje już ponownie całej strony w poszukiwaniu banerów dotyczących plików cookie.
+- W długich rozmowach pierwsza litera po przerwie w pisaniu pojawia się szybciej, gdy Zigzag sprawdza obecność banerów dotyczących plików cookie.
+- Menu w innym oknie nie przechwytuje już klawiszy Return i Esc.
+- Jeśli wrócisz do karty tuż przed jej uśpieniem lub karta odtworzy dźwięk, Zigzag pozostawi ją aktywną. Tak samo będzie, jeśli dodasz ją do ulubionych, zezwolisz na powiadomienia lub wyłączysz usypianie tej witryny.
+- Gdy wszystkie filmy w kanale są wstrzymane, Zigzag nie sprawdza już każdego z osobna przy każdym przewinięciu. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Przy przechodzeniu między filmami na stronie Zigzag nie szuka już filmów dwa razy w każdym odtwarzaczu. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Jeśli wybierzesz pobranie pliku w Zigzag, ta sama reguła pobierania nie zapyta ponownie o ten plik.
+- Jeśli rozszerzenie rozpocznie pobieranie, zanim utworzony przez nie plik będzie dostępny, Zigzag ponowi próbę jeden raz.
+- Po cofnięciu zegara na Macu rozszerzenia mogą od razu wznowić działanie.
+- Esc zamyka pytanie o potwierdzenie bez zamykania pliku PDF ani trybu czytania.
+- Jeśli zatrzymasz odświeżanie i od razu spróbujesz ponownie, Zigzag jeszcze raz zapyta o zgodę na ponowne wysłanie formularza.
+- Jeśli zablokujesz WebRTC, gdy okno prośby o zgodę jest otwarte, kliknięcie „Zezwól” w tym oknie nie cofnie już blokady.
+- Blokada WebRTC działa teraz również w otwartych oknach podręcznych, nawet po zamknięciu karty, która je otworzyła.
+- Wyskakujące okna zachowują uprawnienia pierwotnego profilu, gdy przeniesiesz kartę, która je otworzyła, do innego profilu.
+- Jeśli rozszerzenie się nie uruchomi, Zigzag spróbuje jeszcze raz, gdy będzie potrzebne w panelu bocznym. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- Po wybudzeniu karty przyciski Wstecz i Dalej nie przeładowują już strony, gdy odtwarzacz przechodzi do wybranego rozdziału filmu lub podcastu.
 
 ## [1.0.1] - 2026-12-20
 

@@ -236,6 +236,22 @@ struct ExtensionStormTests {
         #expect(number(context, "told.length") == 2)
     }
 
+    @Test func aClockCorrectionDoesNotSuppressBackgroundWakes() throws {
+        let context = try wakeWorld()
+        context.evaluateScript("""
+        t = 3600000;
+        runtime.sendMessage('first'); advance(\(BackgroundWake.wait));
+        t -= 3600000;
+        runtime.sendMessage('after correction'); advance(\(BackgroundWake.wait));
+        """)
+        #expect(number(context, "told.length") == 2)
+        context.evaluateScript("runtime.sendMessage('within gap'); advance(\(BackgroundWake.wait))")
+        #expect(number(context, "told.length") == 2)
+        let now = Date()
+        #expect(BackgroundWake.due(last: now.addingTimeInterval(3600), now: now))
+        #expect(!BackgroundWake.due(last: now, now: now.addingTimeInterval(1)))
+    }
+
     @Test func answeredMessagesPassThroughUntouched() async throws {
         let context = try wakeWorld()
         // A promise answer, and a callback answer, both in time.
@@ -283,6 +299,15 @@ struct ExtensionStormTests {
         #expect(log.started("b", name: "B", first: false)?.contains("3") == true)
         #expect(log.started("b", name: "B", first: false) == nil)
         #expect(log.failed("b", name: "B", error: "no") != nil)
+    }
+
+    @Test func aReplacementWorkerDoesNotInheritFailures() {
+        var log = BackgroundWake.Log()
+        _ = log.failed("a", name: "A", error: "no")
+        _ = log.failed("b", name: "B", error: "no")
+        log.forget("a")
+        #expect(log.failed("a", name: "A", error: "no") != nil)
+        #expect(log.failed("b", name: "B", error: "no") == nil)
     }
 
     @Test func zigzagAsksAtMostOncePerGap() {

@@ -170,15 +170,28 @@
 ## Autohide
 - Scroll down → the bar moves up with the page from its first point and the page takes its room; once it's out, the page scrolls as usual.
   Test: TopBarTests.autohideIsBoundToThePagesPosition
+- In a split with the Bookmarks Bar visible, the strips above the shared row stay in place. A lower pane's strip still hides as it scrolls. Hide bookmarks and each pane's strip can hide independently again.
+  Test: TopBarTests.splitPagesStayBelowSharedBookmarks
+  Test: TopBarTests.sharedBookmarksLeaveTheLowerPaneFreeToScroll
 - While the bar moves, the content moves with your fingers once, not twice.
   Test: TopBarTests.thePagesOwnMovementMovesTheBar
   Test: TopBarTests.thePageScrollsBackByItsOwnMove
+  Test: TopBarTests.openLocationKeepsACenteredPageStill
+- At double zoom, an eight-pixel page scroll moves the bar sixteen points. The page gives back the same eight pixels.
+  Test: TopBarTests.aZoomedPageAndItsBarShareOneScroll
 - Stop scrolling with the bar part way out → it slides the rest of the way to whichever end is nearer; while your fingers are still on the trackpad it stays.
   Test: TopBarTests.aBarLeftPartWayOutSettles
   Test: TopBarTests.fingersThatOnlyRestHoldTheBar
+  Test: TopBarTests.theFirstScrollReportKeepsTheTrackpadGesture
+- While a page glides after you lift your fingers, the bar waits for momentum to stop before settling, even if the page is slow to report its scroll.
+  Test: TopBarTests.momentumKeepsTheBarFromSettlingBetweenPageReports
 - Scroll back up in the same swipe, wheel burst or scroll bar drag that took the bar fully out → it stays out; the next one brings it back as you scroll up.
   Test: TopBarTests.aGestureThatClosedTheBarDoesNotReopenIt
   Test: TopBarTests.aScrollBarDragThatClosedTheBarDoesNotReopenIt
+- With the bar fully hidden, the first 24 points up in a fresh swipe or wheel burst scroll only the page. Further movement brings the bar back point for point. Reaching the top always reveals it.
+  Test: TopBarTests.aShortReversalLeavesTheBarHidden
+- Release the scroll bar with the address bar partly visible → it settles even if the page sends no further scroll.
+  Test: TopBarTests.aScrollBarReleaseSettlesWithoutAnotherScroll
 - Scroll with the arrow keys, Space, Page Up or Down after a swipe took it out → a new gesture: scrolling up brings the bar back.
   Test: TopBarTests.aKeyScrollAfterATrackpadCloseBringsTheBarBack
 - Scroll up to the page's very top, or scroll up with the page already there → the bar is back.
@@ -197,9 +210,14 @@
   Test: TopBarTests.theVeryTopAlwaysBringsTheBarBack
 - Type in a field on the page → the bar stays where it is, there or away.
   Test: TopBarTests.typingInAFieldHoldsTheBarWhereItIs
-- Move the pointer to the window's top → the bar slides back. In full screen the screen's top is the menu bar's, so the bar stays away.
+- Move the pointer to the window's top → the bar slides back. In full screen the screen's top is the menu bar's; when AppKit's title bar comes down with the traffic lights, an Autohide bar that was away returns with them, and goes away with them again unless the person brought it back.
   Test: TopBarTests.thePointerAtTheTopBringsTheBarBack
   Test: TopBarTests.fullScreenGivesTheScreenTopToTheMenuBar
+  Test: TopBarTests.onlyActualScrollingKeepsTheBarAfterATemporaryReveal
+  Test: TopBarTests.fullScreenTitlebarBringsAutohideBarWithIt
+  Test: TopBarTests.userRevealedAutohideBarStaysAfterFullScreenTitlebarLeaves
+- Leave the pointer at the top while the page is still scrolling → the bar stays visible, including on a framed page.
+  Test: TopBarTests.theTopEdgeKeepsTheFramedBarThroughMomentum
 - ⌘L → the bar is back with the address to edit, and stays while you do.
   Test: TopBarTests.openLocationBringsTheBarBack
   Test: TopBarTests.openLocationFromAnotherWindowBringsTheBarBack
@@ -229,6 +247,8 @@
 - In split view → each page's bar or strip goes with that page's own scroll, the others stay.
   Test: TopBarTests.aSplitScrollHidesOnlyItsOwnBar
   Test: TopBarTests.splitAutohideMovesOnlyItsOwnPane
+- Swap panes while the full-screen title bar is down → when it slides away, neither page inherits the other page’s hidden bar.
+  Test: TopBarTests.swappingPanesDuringATitlebarRevealDoesNotHideTheOtherPagesBar
 
 ## The window buttons
 - Sidebar docked on the left → they stay in its top row while the bar goes and comes back.
@@ -239,8 +259,10 @@
   Test: TrafficLightTests.framedTheLightsKeepAsFarFromTheCardsEdgeAsFromItsTop
 - Any layout → a window's traffic lights are on screen, or come out with its hidden sidebar.
   Test: TrafficLightTests.theLightsCanAlwaysBeReached
-- Full screen with the sidebar hidden and the bar away → they come down with the menu bar on their own backing.
-  Test: TrafficLightTests.fullScreenBacksTheLightsWhenTheBarIsAway
+- Full screen → AppKit's title-bar backdrop is hidden, so the real traffic lights come down with the menu bar floating over Zigzag's chrome or the page without a grey strip.
+  Test: TrafficLightTests.fullScreenHidesAppKitsTitlebarBackdropAndKeepsTheLights
+- If a hidden backdrop gains a control, show it again and leave its visibility to AppKit.
+  Test: TrafficLightTests.aTitlebarLayerThatGainsControlsBecomesVisibleAgain
 - Full screen with the menu bar up → nothing keeps room for them: the bar's controls start at its edge, and glide over
   as they come down with the menu bar. The same in Zigzag Mini and web apps.
   Test: TrafficLightTests.noRoomForTheLightsInTheBarWhileTheyreOffScreen

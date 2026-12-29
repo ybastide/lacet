@@ -10,7 +10,8 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - A GitHub live folder with an access token now updates every 5 minutes. Before, every live folder updated every 30 minutes; feeds and GitHub live folders without a token still do, and Low Power Mode still keeps every one to hourly.
 - A page of a live folder that isn't loaded now has a button to take it out of the folder: click a page's × once to unload it, and again to remove it. A page you removed stays out when the folder next updates.
 - This fork is now called Lacet and has its own icon, as Zigzag's trademark policy asks of forks. Its settings and data are in a folder of their own, apart from Zigzag's.
-- AppleScript can now create and rename tab groups, move tabs in and out, and list saved groups without opening their pages. ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- You can give a site access to your camera, microphone, location, notifications or screen for one day. Revoke access early in Site Controls or Settings › Privacy › Site Permissions. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1018](https://github.com/ZigaoWang/zigzag/issues/1018))
+- Help › Start Debug Recording (10 Seconds) saves a short record of what Zigzag was doing when something went wrong. It stays on your Mac until you share it. To include it in a report, drag it from Finder into your email or GitHub issue. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1042](https://github.com/ZigaoWang/zigzag/issues/1042))
 
 ### Fixed
 - AI apps can no longer upload more of the files that hold your secrets, even if you'd allow it: `.env` files, private keys, shell history, credential folders like `~/.aws` and `~/.config`, password managers' data, Mail, Messages and other apps' private data. Before, only keychains, SSH and GPG keys, Zigzag's data and other browsers' profiles were kept back. When an app asks to upload one file, the question now also shows where it is, not only its name.
@@ -20,9 +21,10 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - With Keyboard navigation on in your Mac's Keyboard settings, a window whose sidebar is folded to icons now stays folded as it opens. Before, the sidebar could come out over the page by itself.
 - With ad blocking off, Zigzag no longer downloads the ad filter lists. It used to fetch and update them either way; now they download when you turn ad blocking on, and stop updating when you turn it off.
 - Settings › Network now says when your Mac's own encrypted DNS, like iCloud Private Relay, looks up addresses instead of the Secure DNS server you chose. Before, it named the server you chose even then. macOS always puts its own encrypted DNS first, and that hasn't changed.
-- If you turn off ad blocking while a page is loading, Zigzag no longer puts the page’s filters back when they finish loading. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- After you undo a deletion in History search results, the arrow keys now continue from the selected page. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- You can reset the zoom as soon as you go back to a document, even while Quick Look is still loading it. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Cross-site tracking prevention is back on for every profile. In Site Controls you can allow embedded sign-in or block all third-party cookies for a site. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#801](https://github.com/ZigaoWang/zigzag/issues/801))
+- In full screen, the traffic lights float over Zigzag’s own bar or the page instead of drawing a grey strip, and an Autohide address bar returns and leaves with them. ([#1083](https://github.com/ZigaoWang/zigzag/issues/1083))
+- If WebKit stops a page while you’re watching a video, Zigzag can now put it back near where you left off. This works when the same video is ready as the page finishes reloading. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- Switching tabs while Zigzag clears cookies no longer reloads the wrong page.
 
 ## [1.1.0] - 2026-12-18
 
@@ -74,6 +76,8 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - “Pin and Close Group” saves a tab group as a pinned folder and closes its tabs. Choose “Unpin Group” on the folder to bring them back. ([#1074](https://github.com/ZigaoWang/zigzag/issues/1074))
 - Right-click a tab and choose “Suspend Other Tabs” to put background tabs in this space to sleep. Hover over a loaded background tab in the sidebar to see its estimated memory use. ([#1075](https://github.com/ZigaoWang/zigzag/issues/1075))
 - Drag the sidebar narrower and keep the start of each tab title visible. Drag a little further for icons only.
+- AppleScript can now create and rename tab groups, move tabs in and out, and list saved groups without opening their pages. ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- Use ⌘-click or ⇧-click to select favorites, pinned tiles and sidebar rows together. Drag them to another section, window, space or profile. One ⌘Z puts them back. Thanks to [datarip](https://github.com/datarip). ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009), [#569](https://github.com/ZigaoWang/zigzag/issues/569))
 
 ### Changed
 - Dragging pinned pages and folders in the sidebar lands exactly where the line shows. Let go just under an open folder's name and the row goes in at its top; below its last row, move a step right to stay inside. A shut folder opens when you hold a drag on it, the list scrolls as you near its top or bottom, an empty folder keeps its place, and one ⌘Z undoes a move. Thanks to [datarip](https://github.com/datarip). ([#729](https://github.com/ZigaoWang/zigzag/pull/729))
@@ -97,6 +101,7 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - At the bottom of the password menu under a sign-in field, the link to your saved passwords now says Manage Passwords. Before, it said Passwords, almost the same as Passwords… above it, which opens the Mac's own list. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - Ad blocking uses EasyList, EasyPrivacy and EasyList China from December 24. The ones before were from November 8. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - The sheet for a download rule that sends to a service now says how its token gets into the parameters: {secret} is what’s in the Token field. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- When tab titles are visible, moving the pointer over the sidebar keeps the width you chose. An icon-only sidebar still expands.
 
 ### Fixed
 - In the sidebar from the screen edge, resting the pointer on a pinned tab's tile or a favorite's tile now brings its page out beside the sidebar, as resting on a tab row does. On a split's or tile group's tile, the part under the pointer is the page that comes out. Thanks to [Lakeland97](https://github.com/Lakeland97) for the report. ([#982](https://github.com/ZigaoWang/zigzag/issues/982))
@@ -891,6 +896,38 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - If closing a tab would wake a sleeping neighbor, Zigzag now returns to a recent tab that’s still running in the same space when possible. ([#1076](https://github.com/ZigaoWang/zigzag/issues/1076))
 - Websites embedded in an extension’s side panel can now message the extension if it allows them to. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
 - Fixed a crash when Zigzag redrew a window while printing or saving a PDF. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Unload Page now unloads a favorite or pinned page in every window. Undo reloads it only in the window where you chose Unload Page. Thanks to [datarip](https://github.com/datarip). ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009))
+- If you turn off ad blocking while a page is loading, Zigzag no longer puts the page’s filters back when they finish loading. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- After you undo a deletion in History search results, the arrow keys now continue from the selected page. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- You can reset the zoom as soon as you go back to a document, even while Quick Look is still loading it. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- On pages with lots of videos, Zigzag does less work when you replay or mute a clip. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Problem reports now show when an extension asked to reload a visible page. They include the site’s hostname and omit private tabs. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- In regular windows, pages inside an extension’s side panel can now get a reply to their first message. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- Phone number fields that support passkeys now show them alongside contact details. ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- Zigzag briefly puts off repeat checks for cookie banners while you type.
+- When you pin a tab, the folder list now leaves out live folders that update from a feed. ([#1081](https://github.com/ZigaoWang/zigzag/issues/1081))
+- The address bar follows scrolling more closely on zoomed pages and stays hidden on short upward scrolls. Swiping from a local development page into a split no longer leaves a gap for the developer toolbar. ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- The address bar keeps its background when you pull past the top of a page. ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- A screen-edge preview keeps the page in its window if another video enters full screen while Picture in Picture is closing. The screen-edge preview waits for Picture in Picture to close before moving the video. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1017](https://github.com/ZigaoWang/zigzag/issues/1017))
+- If a site asks for a passkey after sign-in suggestions appear, click the field again to see your passkeys. ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- If a restored web app fails to start in the background, opening it again brings its window forward on the first try.
+- Zigzag skips a second scan of the page for audio when a clip it already found is playing sound. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Typing in a message editor no longer makes Zigzag scan the whole page again for cookie banners.
+- In long conversations, the first letter after a pause is less likely to lag while Zigzag checks for cookie banners.
+- A menu in another window no longer takes your Return or Escape key.
+- A tab that’s about to go to sleep stays awake if you visit it or it plays sound. This also applies if you add it to Favorites, allow notifications or tell Zigzag to keep the site awake.
+- When all videos in a feed are paused, Zigzag no longer checks each one every time you scroll. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Switching between clips in a feed takes less work because Zigzag skips a second search for videos inside each player. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Once you choose to download a file in Zigzag, the same rule won’t ask again.
+- Zigzag retries once if an extension starts a download before the file it just created is available.
+- Extensions can wake up immediately after you set your Mac’s clock back.
+- Escape dismisses the confirmation over a PDF or Reader without closing the viewer.
+- If you stop a reload and immediately try again, Zigzag asks again before resending the form.
+- If you block WebRTC while a permission prompt is open, clicking Allow on that earlier prompt no longer undoes the block.
+- Blocking WebRTC now turns it off in open pop-ups even after the tab that opened them has closed.
+- Pop-ups keep their original profile’s permissions when you move the tab that opened them to another profile.
+- If an extension fails to start, Zigzag tries once more when its side panel needs it. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- After a tab wakes up, going back or forward to a chapter in a video or podcast no longer reloads the page when the player jumps to that chapter.
 
 ## [1.0.1] - 2026-12-20
 

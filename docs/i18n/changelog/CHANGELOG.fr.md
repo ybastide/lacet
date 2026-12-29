@@ -9,7 +9,8 @@ Voici les notes de version de Zigzag en français, traduites de CHANGELOG.md. L�
 - Un dossier dynamique GitHub avec un jeton d’accès se met maintenant à jour toutes les 5 minutes. Auparavant, tous les dossiers dynamiques se mettaient à jour toutes les 30 minutes ; c’est toujours le cas des flux et des dossiers dynamiques GitHub sans jeton, et le mode Économie d’énergie les limite toujours tous à une fois par heure.
 - Une page d’un dossier dynamique qui n’est pas chargée a maintenant un bouton pour la retirer du dossier : cliquez une fois sur le × d’une page pour la décharger, et une seconde fois pour la retirer. Une page que vous avez retirée reste absente à la prochaine mise à jour du dossier.
 - Ce fork s’appelle désormais Lacet et a sa propre icône, comme la politique de marque de Zigzag le demande aux forks. Ses réglages et ses données sont dans leur propre dossier, séparés de ceux de Zigzag.
-- Avec AppleScript, vous pouvez désormais créer et renommer des groupes d’onglets, y ajouter ou en retirer des onglets et afficher la liste des groupes enregistrés sans ouvrir leurs pages. ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- Vous pouvez autoriser un site à utiliser la caméra, le micro ou votre position, à envoyer des notifications ou à partager votre écran pendant une journée. Vous pouvez retirer cette autorisation à tout moment dans Réglages du site ou dans Réglages › Confidentialité › Autorisations des sites. Merci à [Lakeland97](https://github.com/Lakeland97). ([#1018](https://github.com/ZigaoWang/zigzag/issues/1018))
+- Avec Aide › Démarrer l’enregistrement de diagnostic (10 secondes), vous pouvez enregistrer brièvement l’activité de Zigzag au moment où un problème survient. Le fichier reste sur votre Mac tant que vous ne le partagez pas. Pour le joindre à votre rapport, faites-le glisser du Finder vers votre e-mail ou votre ticket GitHub. Merci à [Lakeland97](https://github.com/Lakeland97). ([#1042](https://github.com/ZigaoWang/zigzag/issues/1042))
 
 ### Corrections
 - Les apps d’IA ne peuvent plus envoyer davantage de fichiers contenant vos secrets, même si vous l’autorisiez : fichiers `.env`, clés privées, historique du shell, dossiers d’identifiants comme `~/.aws` et `~/.config`, données des gestionnaires de mots de passe, Mail, Messages et données privées d’autres apps. Auparavant, seuls les trousseaux, les clés SSH et GPG, les données de Zigzag et les profils des autres navigateurs étaient retenus. Quand une app demande à envoyer un seul fichier, la question indique maintenant aussi où il se trouve, et pas seulement son nom.
@@ -19,9 +20,10 @@ Voici les notes de version de Zigzag en français, traduites de CHANGELOG.md. L�
 - Avec « Navigation au clavier » activé dans les réglages Clavier de votre Mac, une barre latérale repliée en icônes reste maintenant repliée à l’ouverture de sa fenêtre. Avant, elle pouvait s’ouvrir d’elle-même par-dessus la page.
 - Quand le blocage des publicités est désactivé, Zigzag ne télécharge plus les listes de filtres publicitaires. Il les récupérait et les mettait à jour dans tous les cas ; elles sont maintenant téléchargées quand vous activez le blocage des publicités, et ne sont plus mises à jour quand vous le désactivez.
 - Réglages › Réseau indique maintenant quand le DNS chiffré de votre Mac, comme le Relais privé iCloud, recherche les adresses à la place du serveur DNS sécurisé que vous avez choisi. Auparavant, le serveur choisi était affiché même dans ce cas. macOS donne toujours la priorité à son propre DNS chiffré, et cela n’a pas changé.
-- Si vous désactivez le blocage des publicités pendant le chargement d’une page, Zigzag ne réactive plus les filtres de cette page à la fin du chargement. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- Après avoir annulé une suppression dans les résultats de recherche de l’historique, vous pouvez continuer à naviguer avec les flèches à partir de la page sélectionnée. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- Quand vous revenez à un document, vous pouvez réinitialiser le zoom même si Coup d’œil charge encore le document. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- La prévention du suivi intersite est de nouveau activée pour tous les profils. Dans Réglages du site, vous pouvez autoriser la connexion intégrée ou bloquer tous les cookies tiers pour ce site. Merci à [Lakeland97](https://github.com/Lakeland97). ([#801](https://github.com/ZigaoWang/zigzag/issues/801))
+- En plein écran, les boutons de la fenêtre flottent au-dessus de la barre ou de la page sans bande grise. Si la barre d’adresse est masquée automatiquement, elle apparaît et disparaît avec eux. ([#1083](https://github.com/ZigaoWang/zigzag/issues/1083))
+- Si WebKit arrête une page pendant la lecture d’une vidéo, Zigzag peut retrouver à peu près où vous en étiez. Il faut que la même vidéo soit prête à la fin du rechargement de la page. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- Si vous changez d’onglet pendant la suppression des cookies, Zigzag ne recharge plus l’onglet que vous venez de sélectionner.
 
 ## [1.1.0] - 2026-12-18
 
@@ -73,6 +75,8 @@ Voici les notes de version de Zigzag en français, traduites de CHANGELOG.md. L�
 - « Épingler et fermer le groupe » enregistre le groupe dans un dossier épinglé et ferme ses onglets. Pour les retrouver, choisissez « Désépingler le groupe » dans le menu du dossier. ([#1074](https://github.com/ZigaoWang/zigzag/issues/1074))
 - Faites un clic droit sur un onglet et choisissez « Mettre les autres onglets en veille » pour suspendre les onglets en arrière-plan de cet espace. Survolez un onglet en cours d’exécution dans la barre latérale pour voir une estimation de sa consommation de mémoire. ([#1075](https://github.com/ZigaoWang/zigzag/issues/1075))
 - Vous pouvez maintenant réduire la largeur de la barre latérale tout en gardant le début des titres des onglets. Réduisez-la encore un peu pour ne voir que les icônes.
+- Avec AppleScript, vous pouvez désormais créer et renommer des groupes d’onglets, y ajouter ou en retirer des onglets et afficher la liste des groupes enregistrés sans ouvrir leurs pages. ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- Avec ⌘-clic ou ⇧-clic, sélectionnez ensemble des favoris, des vignettes épinglées et des lignes de la barre latérale. Faites-les glisser vers une autre section, fenêtre, un autre espace ou profil. Un seul ⌘Z annule le déplacement. Merci à [datarip](https://github.com/datarip). ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009), [#569](https://github.com/ZigaoWang/zigzag/issues/569))
 
 ### Modifications
 - Les pages épinglées et les dossiers glissés dans la barre latérale arrivent exactement où la ligne l’indique. Lâchée juste sous le nom d’un dossier ouvert, la ligne y entre tout en haut ; sous sa dernière ligne, un pas vers la droite la garde dedans. Un dossier fermé s’ouvre si vous maintenez le glisser dessus, la liste défile près de son bord haut ou bas, un dossier vide garde sa place, et un seul ⌘Z annule le déplacement. Merci à [datarip](https://github.com/datarip). ([#729](https://github.com/ZigaoWang/zigzag/pull/729))
@@ -96,6 +100,7 @@ Voici les notes de version de Zigzag en français, traduites de CHANGELOG.md. L�
 - En bas du menu des mots de passe, sous un champ de connexion, le lien vers vos mots de passe enregistrés s'appelle maintenant Gérer les mots de passe. Avant, il s'appelait Mots de passe, presque comme Mots de passe… juste au-dessus, qui ouvre la liste du Mac. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - Le blocage des publicités utilise EasyList, EasyPrivacy et EasyList China du 24 décembre. Les précédentes dataient du 8 novembre. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - La feuille d’une règle de téléchargement qui envoie à un service indique maintenant comment le jeton arrive dans les paramètres : {secret} est le contenu du champ « Jeton ». ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Si les titres des onglets sont visibles, la barre latérale garde la largeur choisie au survol. Elle s’élargit toujours si seules les icônes sont visibles.
 
 ### Corrections
 - Dans la barre latérale depuis le bord de l’écran, laisser le pointeur sur la vignette d’un onglet épinglé ou d’un favori fait maintenant sortir sa page à côté de la barre latérale, comme sur la ligne d’un onglet. Sur la vignette d’un Split View ou d’un groupe de vignettes, c’est la page de la partie sous le pointeur qui sort. Merci à [Lakeland97](https://github.com/Lakeland97) de l’avoir signalé. ([#982](https://github.com/ZigaoWang/zigzag/issues/982))
@@ -890,6 +895,38 @@ Voici les notes de version de Zigzag en français, traduites de CHANGELOG.md. L�
 - Si la fermeture d’un onglet risque de réveiller un onglet voisin, Zigzag revient si possible à un onglet récent encore actif dans le même espace. ([#1076](https://github.com/ZigaoWang/zigzag/issues/1076))
 - Les sites intégrés au panneau latéral d’une extension peuvent désormais lui envoyer des messages si elle les y autorise. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
 - Correction d’un plantage lors du rafraîchissement d’une fenêtre pendant l’impression ou l’enregistrement en PDF. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- « Décharger la page » décharge un favori ou une page épinglée dans toutes les fenêtres. Annuler ne recharge la page que dans la fenêtre de départ. Merci à [datarip](https://github.com/datarip). ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009))
+- Si vous désactivez le blocage des publicités pendant le chargement d’une page, Zigzag ne réactive plus les filtres de cette page à la fin du chargement. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Après avoir annulé une suppression dans les résultats de recherche de l’historique, vous pouvez continuer à naviguer avec les flèches à partir de la page sélectionnée. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Quand vous revenez à un document, vous pouvez réinitialiser le zoom même si Coup d’œil charge encore le document. ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- Sur les pages contenant de nombreuses vidéos, Zigzag effectue moins de calculs quand vous relancez une vidéo ou coupez le son. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Les rapports de problème indiquent désormais quand une extension a demandé le rechargement d’une page visible. Ils incluent le nom d’hôte du site et excluent les onglets privés. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- Dans les fenêtres normales, les pages du panneau latéral d’une extension peuvent désormais recevoir une réponse dès leur premier message. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- Les champs de numéro de téléphone compatibles avec les clés d’accès les proposent désormais avec les coordonnées. ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- Pendant la saisie, Zigzag attend un instant avant de rechercher à nouveau les bandeaux de cookies.
+- Lorsque vous épinglez un onglet, les dossiers dynamiques alimentés par un flux ne figurent plus dans la liste. ([#1081](https://github.com/ZigaoWang/zigzag/issues/1081))
+- La barre d’adresse suit mieux le défilement sur les pages avec zoom et reste masquée si vous remontez légèrement. Le passage par balayage d’une page de développement locale à une vue scindée ne laisse plus d’espace pour la barre de développement. ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- La barre d’adresse garde son arrière-plan quand vous faites défiler la page au-delà de son bord supérieur. ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- Si une autre vidéo passe en plein écran pendant la fermeture de l’incrustation vidéo, l’aperçu au bord de l’écran laisse la page dans sa fenêtre. L’aperçu au bord de l’écran attend la fermeture de l’incrustation vidéo avant de déplacer la vidéo. Merci à [Lakeland97](https://github.com/Lakeland97). ([#1017](https://github.com/ZigaoWang/zigzag/issues/1017))
+- Si un site demande une clé d’accès après l’affichage des suggestions de connexion, cliquez à nouveau dans le champ pour voir vos clés. ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- Si une app web restaurée ne démarre pas en arrière-plan, sa fenêtre passe au premier plan dès que vous la rouvrez.
+- Quand un clip déjà détecté émet du son, Zigzag ne parcourt plus toute la page à la recherche d’autres sources audio. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Lorsque vous rédigez un message, Zigzag ne parcourt plus toute la page à la recherche de bandeaux de cookies.
+- Dans les longues conversations, la première lettre après une pause apparaît plus vite pendant la recherche de bannières de cookies.
+- Un menu dans une autre fenêtre n’intercepte plus les touches Retour et Échap.
+- Si vous revenez sur un onglet ou qu’il émet un son juste avant sa mise en veille, Zigzag le garde actif. C’est aussi le cas si vous l’ajoutez aux favoris, autorisez les notifications ou demandez à Zigzag de maintenir le site actif.
+- Si toutes les vidéos d’un fil sont en pause, Zigzag ne les vérifie plus une par une à chaque défilement. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Quand vous passez d’une vidéo à l’autre dans un fil, Zigzag ne cherche plus deux fois les vidéos dans chaque lecteur. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Si vous choisissez de télécharger un fichier dans Zigzag, la même règle de téléchargement ne vous le demandera plus pour ce fichier.
+- Si une extension lance un téléchargement avant que le fichier qu’elle vient de créer soit disponible, Zigzag fait une seconde tentative.
+- Les extensions peuvent se réactiver immédiatement si l’horloge de votre Mac est retardée.
+- Échap ferme la demande de confirmation sans quitter le PDF ni le mode Lecture.
+- Si vous arrêtez le rechargement et réessayez aussitôt, Zigzag vous redemande confirmation avant de renvoyer le formulaire.
+- Si vous bloquez WebRTC alors qu’une demande d’autorisation est ouverte, cliquer sur Autoriser dans cette demande ne lève plus le blocage.
+- Le blocage de WebRTC s’applique aussi aux fenêtres contextuelles ouvertes, même si vous avez fermé l’onglet qui les a ouvertes.
+- Les fenêtres contextuelles conservent les autorisations du profil d’origine si vous déplacez l’onglet qui les a ouvertes vers un autre profil.
+- Si une extension ne démarre pas, Zigzag réessaie une fois lorsque son panneau latéral en a besoin. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- Quand un onglet sort de veille, les boutons Précédent et Suivant ne rechargent plus la page si le lecteur passe au chapitre demandé d’une vidéo ou d’un podcast.
 
 ## [1.0.1] - 2026-12-20
 

@@ -377,11 +377,14 @@ enum FramePacing {
           if (down) { still = setTimeout(stilled, \(stillFor)); return; }
           // Waits for the field to lose focus, the page to be hidden, or the next scroll or click.
           if (typing()) return;
+          const wasHidden = document.hidden;
           stop();
           post({ still: true, playing: playing() }).then((more) => {
             if (more !== true && more !== 'wait') return;
             done = false; settling = more === 'wait';
             listen(true);
+            // A hide during the round trip had no listener. Retry once for that transition.
+            if (settling && !wasHidden && document.hidden) left();
           }, () => {});
         };
         const settle = () => { settling = true; gaps = []; answers = []; clearTimeout(still); still = setTimeout(stilled, \(stillFor)); };
@@ -520,6 +523,10 @@ enum FramePacing {
                     page.judge.release()
                 } else if held.contains(site) {
                     page.judge.hold(fullRate: held.fullRate(site), reason: held.reason(site))
+                    let isPrivate = !webView.configuration.websiteDataStore.isPersistent
+                    DebugRecording.record(.framePacing,
+                                         "held before: reason=\(held.reason(site)?.rawValue ?? "unknown")",
+                                         site: site, isPrivate: isPrivate)
                     debugLog("framepacing \(site) held near 60 fps: held before")
                 }
             }
@@ -551,9 +558,16 @@ enum FramePacing {
         if keepsRate { page.judge = Judge(site: site); return .measure }
         #endif
         if webView.configuration.websiteDataStore.isPersistent { held.insert(site, fullRate: page.judge.fullRate, reason: reason) }
+        let isPrivate = !webView.configuration.websiteDataStore.isPersistent
         if reason == .answers {
+            let answers = page.judge.answers.map { "\(Int($0))" }.joined(separator: " ")
+            let summary = "held near 60 fps for late answers: \(answers) ms at \(fps) Hz"
+            DebugRecording.record(.framePacing, summary, site: site, isPrivate: isPrivate)
             debugLog("framepacing \(site) held near 60 fps once it's still: clicks answered \(page.judge.answers.map { "\(Int($0)) ms" }.joined(separator: " ")) late at \(fps) Hz")
         } else {
+            let missed = page.judge.windows.map { "\(Int(($0 * 100).rounded()))%" }.joined(separator: " ")
+            let summary = "held near 60 fps while \(reason.rawValue): missed \(missed) at \(fps) Hz"
+            DebugRecording.record(.framePacing, summary, site: site, isPrivate: isPrivate)
             debugLog("framepacing \(site) held near 60 fps once it's still: missed \(page.judge.windows.map { "\(Int(($0 * 100).rounded()))%" }.joined(separator: " "))")
         }
         return .settle
@@ -582,12 +596,17 @@ enum FramePacing {
     /// it goes back there once scrolling stops.
     private static func judgeHeld(_ gaps: [Double], answers: [Double], site: String, webView: WKWebView, page: Page) -> Reply {
         let byAnswers = page.judge.answersDecide
+        let isPrivate = !webView.configuration.websiteDataStore.isPersistent
         switch byAnswers ? page.judge.addHeldAnswers(answers) : page.judge.addHeld(gaps) {
         case nil: return .measure
         case .helps:
             if byAnswers {
+                let measured = page.judge.heldAnswers.map { "\(Int($0)) ms" }.joined(separator: " ")
+                DebugRecording.record(.framePacing, "near 60 fps answers sooner: \(measured)", site: site, isPrivate: isPrivate)
                 debugLog("framepacing \(site) near 60 fps answers sooner: \(page.judge.heldAnswers.map { "\(Int($0)) ms" }.joined(separator: " "))")
             } else {
+                let rates = page.judge.heldRates.map { "\(Int($0.rounded())) fps" }.joined(separator: " ")
+                DebugRecording.record(.framePacing, "near 60 fps keeps up: \(rates)", site: site, isPrivate: isPrivate)
                 debugLog("framepacing \(site) near 60 fps keeps up: \(page.judge.heldRates.map { "\(Int($0.rounded())) fps" }.joined(separator: " "))")
             }
             return .stop
@@ -595,6 +614,8 @@ enum FramePacing {
             if webView.configuration.websiteDataStore.isPersistent {
                 if page.judge.released { held.release(site) } else { held.remove(site) }
             }
+            DebugRecording.record(.framePacing, "\(byAnswers ? "no quicker" : "slower") near 60 fps, back to the full rate once it's still",
+                                 site: site, isPrivate: isPrivate)
             debugLog("framepacing \(site) \(byAnswers ? "no quicker" : "slower") near 60 fps, back to the full rate once it's still")
             return .settle
         }

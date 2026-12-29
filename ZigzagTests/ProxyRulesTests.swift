@@ -623,6 +623,33 @@ struct ProfileProxyTests {
         #expect(mac.requests.filter { !$0.contains("control.") } == [])
     }
 
+    /// The private data-store proxy dictionary is a second per-store route, not a system setting.
+    /// Exercise a real change of route on the same store and require both failed loads to finish.
+    @Test func switchingToDirectDoesNotRetryThroughThePreviousProxy() async throws {
+        let proxy = try await LocalProxy()
+        defer { proxy.stop() }
+        let scratch = Scratch()
+        let profile = UUID()
+        defer { scratch.done(profile) }
+        let store = WKWebsiteDataStore.nonPersistent()
+        ProfileProxy.follow(store, profile: profile)
+        ProxySettings.set(manual(.http, port: proxy.port), for: profile)
+        let control = URL(string: "http://control.zigzag-test.invalid/")!
+        try #require(try await title(loading: control, in: store) == "through")
+        try #require(proxy.requests.contains { $0.contains("control.zigzag-test.invalid") })
+        let before = proxy.requests.count
+
+        ProxySettings.set(ProxySetting(mode: .direct), for: profile)
+        #expect(store.proxyConfigurations.count == 1)
+        for scheme in ["http", "https"] {
+            let url = URL(string: "\(scheme)://direct-\(scheme).zigzag-test.invalid/")!
+            let (_, result) = try await ProxyFailureTests().load(url, in: store)
+            #expect(result.error != nil && !result.finished)
+            #expect(proxy.requests.count == before)
+            #expect(ProxyCheck.route(for: url, in: store) == nil)
+        }
+    }
+
     @Test func manualHTTPAndSOCKS5CarryPages() async throws {
         let http = try await LocalProxy()
         defer { http.stop() }
@@ -1476,7 +1503,7 @@ struct ProfileProxyTests {
 @Suite(.serialized)
 struct ProxyFailureTests {
     /// Follows one load: its error, or its title once it finished. Sign-ins go to Zigzag's own prompt, in `window`.
-    private final class Load: NSObject, WKNavigationDelegate {
+    fileprivate final class Load: NSObject, WKNavigationDelegate {
         var error: NSError?
         var finished = false
         let window: NSWindow?
@@ -1489,7 +1516,7 @@ struct ProxyFailureTests {
         }
     }
 
-    private func load(_ url: URL, in store: WKWebsiteDataStore, window: NSWindow? = nil, while waiting: (() -> Void)? = nil) async throws -> (WKWebView, Load) {
+    fileprivate func load(_ url: URL, in store: WKWebsiteDataStore, window: NSWindow? = nil, while waiting: (() -> Void)? = nil) async throws -> (WKWebView, Load) {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = store
         let page = WKWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), configuration: configuration)
@@ -1579,7 +1606,8 @@ struct ProxyFailureTests {
         // One sheet, however many connections to the proxy ask.
         #expect(answered == 1)
         #expect(load.error == nil && load.finished, "\(proxy.requests) \(String(describing: load.error))")
-        #expect(page.title == "through")
+        let title = try await page.evaluateJavaScript("document.title") as? String
+        #expect(title == "through")
     }
 
     /// With no one to ask (no window), a proxy's sign-in is left to the system rather than refused outright.
@@ -1657,8 +1685,14 @@ struct ProxyFailureTests {
         let url = URL(string: "http://site.zigzag-test.invalid/")!
         let settings: [String: Any] = ["HTTPEnable": 1, "HTTPProxy": "127.0.0.1", "HTTPPort": http.port, "HTTPSEnable": 1, "HTTPSProxy": "127.0.0.1",
                                        "HTTPSPort": http.port, "ExceptionsList": ["*.bypass.invalid"]]
-        let (page, _) = try await load(url, in: try store(settings))
-        #expect(page.title == "through")
+        func checkRoute(_ address: URL, using settings: [String: Any]) async throws {
+            let (page, result) = try await load(address, in: try store(settings))
+            try #require(result.finished, "Proxy load failed for \(address): \(String(describing: result.error))")
+            #expect(http.requests.contains { $0.contains(address.absoluteString) })
+            let title = try await page.evaluateJavaScript("document.title") as? String
+            #expect(title == "through")
+        }
+        try await checkRoute(url, using: settings)
         #expect(ProxyCheck.localProxy(in: settings, for: url) == "127.0.0.1:\(http.port)")
         // Around the proxy: it never hears of the address, and the error page doesn't blame it.
         let around = URL(string: "http://www.bypass.invalid/")!
@@ -1669,8 +1703,7 @@ struct ProxyFailureTests {
         // A PAC file: its answer for each address.
         let pac = "function FindProxyForURL(url, host) { return dnsDomainIs(host, '.bypass.invalid') ? 'DIRECT' : 'PROXY 127.0.0.1:\(http.port)'; }"
         let auto: [String: Any] = ["ProxyAutoConfigEnable": 1, "ProxyAutoConfigJavaScript": pac]
-        let (paced, _) = try await load(URL(string: "http://paced.zigzag-test.invalid/")!, in: try store(auto))
-        #expect(paced.title == "through")
+        try await checkRoute(URL(string: "http://paced.zigzag-test.invalid/")!, using: auto)
         let counted = http.requests.count
         _ = try await load(around, in: try store(auto))
         #expect(http.requests.count == counted)

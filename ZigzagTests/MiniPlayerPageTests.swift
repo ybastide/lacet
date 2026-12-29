@@ -665,6 +665,266 @@ struct MiniPlayerPageTests {
         #expect(other?.isStartedByUser == false)
     }
 
+    @Test func aPlayingClipReportsSoundWithoutScanningTheFeed() throws {
+        let context = try #require(JSContext())
+        context.evaluateScript("""
+        var window = this, scans = 0, heard = [], timer, navigator = {};
+        var webkit = {messageHandlers: {\(CaptureSound.messageName): {postMessage(m) { heard.push(m.heard); }}}};
+        function setTimeout(f) { timer = f; return 1; }
+        function flush() { timer(); }
+        class EventTarget { addEventListener() {} dispatchEvent() {} }
+        class CustomEvent { get detail() { return null; } }
+        class Element {}
+        class AudioNode {}
+        class AudioContext {}
+        class HTMLMediaElement { play() {} }
+        class Document { querySelectorAll() { scans++; return [clip, other]; } }
+        class DocumentFragment {}
+        var document = new Document(), clip = new HTMLMediaElement(), other = {paused: true, volume: 1};
+        clip.volume = 1;
+        """)
+        context.evaluateScript(CaptureSound.script.source)
+        try #require(context.exception == nil)
+        context.evaluateScript("""
+        clip.play(); flush();
+        clip.play(); flush();
+        """)
+        try #require(context.exception == nil)
+        #expect(context.evaluateScript("scans").toInt32() == 0)
+        #expect(context.evaluateScript("heard.join()").toString() == "other")
+        // Muted, this clip no longer decides the answer. Another element can still be audible.
+        context.evaluateScript("clip.muted = true; other.paused = false; clip.play(); flush()")
+        #expect(context.evaluateScript("scans").toInt32() == 1)
+        #expect(context.evaluateScript("heard.join()").toString() == "other")
+        context.evaluateScript("other.paused = true; clip.play(); flush()")
+        #expect(context.evaluateScript("heard.join()").toString() == "other,")
+    }
+
+    @Test func onlyASingleUserStartedVideoSavesItsPlace() throws {
+        let context = try #require(JSContext())
+        context.evaluateScript("""
+        var window = this, top = this, innerWidth = 800, innerHeight = 600;
+        var handlers = {}, reports = [], scans = 0, now = 0, performance = { now: () => now };
+        var location = {href: 'https://example.org/watch'};
+        var webkit = {messageHandlers: {\(PageVideos.messageName): {postMessage(m) { reports.push(m); }}}};
+        function addEventListener(kind, f) { (handlers[kind] ??= []).push(f); }
+        function fire(type) { handlers[type]?.forEach(f => f({type, target: clip, isTrusted: true, clientX: 10, clientY: 10})); }
+        function setTimeout() { return 1; }
+        function getComputedStyle() { return {}; }
+        class ShadowRoot {}
+        var clip = {tagName: 'VIDEO', localName: 'video', paused: false, volume: 1, readyState: 4,
+                    currentSrc: 'https://example.org/movie', currentTime: 31, duration: 120,
+                    matches: () => false, getRootNode: () => document,
+                    getBoundingClientRect: () => ({left: 0, top: 0, bottom: 240, right: 320, width: 320})};
+        var document = {addEventListener, visibilityState: 'visible', querySelectorAll() { scans++; return [clip]; }};
+        """)
+        context.evaluateScript(PageVideos.script.source)
+        context.evaluateScript("""
+        window.__zigzagVideos.report();
+        reports = [];
+        fire('timeupdate');
+        """)
+        try #require(context.exception == nil)
+        #expect(context.evaluateScript("reports.length").toInt32() == 0)
+        context.evaluateScript("""
+        fire('pointerdown'); fire('play');
+        for (let i = 0; i < 100; ++i) fire('timeupdate');
+        """)
+        try #require(context.exception == nil)
+        #expect(context.evaluateScript("reports.length === 1 && reports[0].time === 31 && scans === 1").toBool())
+        context.evaluateScript("""
+        fire('seeking'); clip.currentSrc = 'blob:https://example.org/movie'; now = 6000; fire('timeupdate');
+        """)
+        #expect(context.evaluateScript("reports.length === 2 && reports[1].place === false").toBool())
+    }
+
+    @Test func aCachedPageReportsMediaOnlyAfterItReturns() throws {
+        let context = try #require(JSContext())
+        context.evaluateScript("""
+        var window = this, top = this, innerWidth = 800, innerHeight = 600;
+        var handlers = {}, reports = [], pending, tick, scans = 0;
+        var webkit = {messageHandlers: {\(PageVideos.messageName): {postMessage(m) { reports.push(m); }}}};
+        function addEventListener(kind, f) { (handlers[kind] ??= []).push(f); }
+        function fire(kind, isTrusted = true) { handlers[kind]?.forEach(f => f({isTrusted, persisted: true})); }
+        function setTimeout(f) { pending = f; return 1; }
+        function clearTimeout() { pending = null; }
+        function setInterval(f) { tick = f; return 2; }
+        function clearInterval() { tick = null; }
+        function getComputedStyle() { return {}; }
+        class ShadowRoot {}
+        var clip = {localName: 'video', paused: false, volume: 1, readyState: 4,
+                    matches: () => false, getRootNode: () => document,
+                    getBoundingClientRect: () => ({width: 320})};
+        var document = {addEventListener, visibilityState: 'visible', querySelectorAll() { scans++; return [clip]; }};
+        """)
+        context.evaluateScript(PageVideos.script.source)
+        context.evaluateScript("""
+        fire('pageshow');
+        window.__zigzagVideos.watch(true);
+        fire('resize');
+        """)
+        try #require(context.exception == nil)
+        try #require(context.evaluateScript("scans === 1 && !!pending && !!tick").toBool())
+        context.evaluateScript("""
+        fire('pagehide');
+        fire('visibilitychange');
+        fire('pageshow', false);
+        if (pending) pending();
+        if (tick) tick();
+        """)
+        try #require(context.exception == nil)
+        #expect(context.evaluateScript("reports.length === 2 && reports[1].gone && !pending && !tick").toBool())
+        context.evaluateScript("clip.paused = true; fire('pageshow')")
+        try #require(context.exception == nil)
+        #expect(context.evaluateScript("reports.length === 3 && !reports[2].videos[0].playing && !tick").toBool())
+    }
+
+    @Test func scrollingAFeedDoesNotPollEveryClipBetweenReports() throws {
+        let context = try #require(JSContext())
+        context.evaluateScript("""
+        var window = this, top = this, innerWidth = 800, innerHeight = 600;
+        var reads = 0, handlers = {}, pending, result;
+        var webkit = {messageHandlers: {\(PageVideos.messageName): {postMessage(m) { result = m; }}}};
+        function addEventListener(kind, listener) { (handlers[kind] ??= []).push(listener); }
+        function send(kind, target) { handlers[kind].forEach(f => f({target})); }
+        function setTimeout(f) { pending = f; return 1; }
+        function flush() { const f = pending; pending = null; f(); }
+        function getComputedStyle() { return {}; }
+        class ShadowRoot {}
+        function clip() {
+            return {localName: 'video', tagName: 'VIDEO', idle: true, readyState: 4, volume: 1,
+                    get paused() { reads++; return this.idle; },
+                    matches: () => false, getRootNode: () => document,
+                    getBoundingClientRect: () => ({width: 320})};
+        }
+        var clips = Array.from({length: 200}, clip);
+        var document = {addEventListener, querySelectorAll() { return clips; }};
+        function scrollFeed() {
+            reads = 0;
+            for (let i = 0; i < 60; i++) send('scroll');
+            return reads;
+        }
+        """)
+        context.evaluateScript(PageVideos.script.source)
+        context.evaluateScript("window.__zigzagVideos.report()")
+        try #require(context.exception == nil)
+        #expect(context.evaluateScript("reads === clips.length && !result.sound").toBool())
+        #expect(context.evaluateScript("scrollFeed()").toInt32() == 0)
+        #expect(context.evaluateScript("!pending").toBool())
+
+        context.evaluateScript("clips[199].idle = false; send('play', clips[199]); flush()")
+        try #require(context.exception == nil)
+        #expect(context.evaluateScript("result.videos.some(v => v.i === 199 && v.playing)").toBool())
+        #expect(context.evaluateScript("scrollFeed()").toInt32() == 0)
+        try #require(context.evaluateScript("!!pending").toBool())
+
+        context.evaluateScript("flush()")
+        #expect(context.evaluateScript("reads === clips.length && result.sound").toBool())
+
+        context.evaluateScript("clips[199].idle = true; send('pause', clips[199]); flush()")
+        try #require(context.exception == nil)
+        #expect(context.evaluateScript("scrollFeed()").toInt32() == 0)
+        #expect(context.evaluateScript("!pending").toBool())
+
+        context.evaluateScript("clips[199].idle = false; send('play', clips[199]); flush(); scrollFeed()")
+        try #require(context.evaluateScript("!!pending").toBool())
+        // A feed may replace a playing clip without sending a pause event.
+        context.evaluateScript("clips.pop(); flush()")
+        try #require(context.exception == nil)
+        #expect(context.evaluateScript("result.videos.every(v => !v.playing)").toBool())
+        #expect(context.evaluateScript("scrollFeed()").toInt32() == 0)
+        #expect(context.evaluateScript("!pending").toBool())
+    }
+
+    /// A feed can pause several players before adding the next one in the same update (#1019).
+    @Test(arguments: [false, true])
+    func pausingWebComponentsFindsTheirReplacementInOneSearch(immediateReport: Bool) async throws {
+        let page = await load("<body></body>")
+        let result = try await script("""
+            const addPlayer = () => {
+                const host = document.body.appendChild(document.createElement('div'));
+                const video = host.attachShadow({mode: 'open'}).appendChild(document.createElement('video'));
+                Object.defineProperties(video, {
+                    paused: {value: false, writable: true},
+                    readyState: {value: 4},
+                    audioTracks: {value: [{}]}
+                });
+                return video;
+            };
+            const clips = [addPlayer(), addPlayer(), addPlayer()];
+            const videos = window.__zigzagVideos;
+            let searches = 0, mediaScans = 0, playerScans = 0;
+            const queryRoot = ShadowRoot.prototype.querySelectorAll;
+            ShadowRoot.prototype.querySelectorAll = function(selector) {
+                if (selector.includes('video')) playerScans++;
+                return queryRoot.call(this, selector);
+            };
+            const query = document.querySelectorAll.bind(document);
+            document.querySelectorAll = selector => {
+                if (selector === '*') searches++;
+                if (selector === 'video, audio') mediaScans++;
+                return query(selector);
+            };
+            if (!videos.look()) throw Error('Initial players missing');
+            const initialScans = mediaScans, initialPlayerScans = playerScans;
+            searches = mediaScans = playerScans = 0;
+            for (const clip of clips) clip.paused = true;
+            for (const clip of clips) clip.dispatchEvent(new Event('pause'));
+            const next = addPlayer();
+            const scheduled = new Promise(resolve => setTimeout(resolve, 250));
+            if (\(immediateReport)) videos.report();
+            else await scheduled;
+            const found = videos.isolate(clips.length) && next.hasAttribute('data-zigzag-mini');
+            await scheduled;
+            return [searches, Number(found), initialScans, initialPlayerScans, mediaScans, playerScans];
+            """, in: page) as? [Int]
+        // An explicit report leaves the scheduled update in place. Each reads the document and each player root once.
+        let reports = immediateReport ? 2 : 1
+        #expect(result == [1, 1, 1, 3, reports, 4 * reports])
+    }
+
+    @Test func oneDocumentScanReportsSoundWithoutCountingAudioAsVideo() throws {
+        let context = try #require(JSContext())
+        context.evaluateScript("""
+        var window = this, top = this, innerWidth = 800, innerHeight = 600, scans = 0, result;
+        var webkit = {messageHandlers: {\(PageVideos.messageName): {postMessage(m) { result = m; }}}};
+        function addEventListener() {}
+        function getComputedStyle() { return {}; }
+        class ShadowRoot {}
+        function clip(width) {
+            return {localName: 'video', paused: true, matches: () => false, getRootNode: () => document,
+                    getBoundingClientRect: () => ({width})};
+        }
+        var media = [clip(320), {localName: 'audio', paused: false, volume: 1}, clip(640)];
+        var document = {addEventListener, querySelectorAll(selector) {
+            scans++;
+            return media.filter(m => selector.includes(m.localName));
+        }};
+        """)
+        context.evaluateScript(PageVideos.script.source)
+        context.evaluateScript("window.__zigzagVideos.report()")
+        try #require(context.exception == nil)
+        #expect(context.evaluateScript("scans").toInt32() == 1)
+        #expect(context.evaluateScript("result.sound").toBool())
+        #expect(context.evaluateScript("result.videos.map(v => [v.i, v.w]).join()").toString() == "0,320,1,640")
+
+        // A buffering video still counts for page sound, but needs a frame before the card can play it.
+        context.evaluateScript("media[1].paused = true; Object.assign(media[2], {paused:false, readyState:1, volume:1}); window.__zigzagVideos.report()")
+        #expect(context.evaluateScript("result.sound && !result.videos[1].playing && !result.videos[1].a").toBool())
+        context.evaluateScript("media[2].muted = true; window.__zigzagVideos.report()")
+        #expect(!context.evaluateScript("result.sound").toBool())
+
+        // A shadow player has its own hearing time. WebKit decides whether the page is heard.
+        context.evaluateScript("""
+        const player = Object.assign(clip(480), {paused:false, readyState:4, volume:1});
+        const root = {isConnected:true, addEventListener, querySelectorAll: selector => selector === '*' ? [] : [player]};
+        document.querySelectorAll = selector => selector === '*' ? [{shadowRoot:root}] : media;
+        window.__zigzagVideos.look();
+        """)
+        try #require(context.exception == nil)
+        #expect(context.evaluateScript("!result.sound && result.videos[2].a > 0").toBool())
+    }
+
     /// Only the first press that reaches a video needs its geometry. Missing a different clip
     /// must leave it eligible for a later press (#1019).
     @Test func playingAndMutingTheSameVideoOnlyHitTestItOnce() throws {

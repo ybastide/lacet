@@ -168,6 +168,10 @@
   Test: PageBrowserGlobalTests.onlyAListedSiteGetsChromesMessagingAndContentScriptsKeepTheirs
 - A site framed directly by a Chrome extension’s side panel → Chrome’s messaging names only on URLs the extension lists in `externally_connectable`. The panel keeps its full extension API (#668).
   Test: ExtensionOriginTests.onlyListedSidePanelFramesGetChromeMessaging
+- A listed frame uses `sendMessage` or opens a port with `connect` as soon as the panel opens → its extension can reply to that first message. Only the owner sees the panel as a sender, until the panel closes. Private windows skip registration because WebKit would label the sender as nonprivate.
+  Test: ExtensionOriginTests.firstSidePanelFrameReceivesAnExternalReply
+  Test: ExtensionOriginTests.panelSenderIsOnlyVisibleToItsOwnerAndLeavesWithThePanel
+  Test: ExtensionOriginTests.privatePanelDoesNotRegisterANonprivateSender
 - An extension asking for a site its site access doesn't cover (`permissions.request`) right after you used it → the more-access sheet asks; Allow grants it, Don't Allow or no recent use answers false.
   Test: ExtensionPermissionRequestTests.sitesOutsideAccessAreAskedAbout
 - That sheet still up as its window closes → the extension is told no, and never left waiting.
@@ -301,6 +305,8 @@
 ## Tabs asleep
 - An extension that puts tabs to sleep (`tabs.discard`) → the tab sleeps as one Zigzag puts to sleep does, looks like any other tab, and loads again when you go to it. One on screen, playing sound, in a call, holding text you typed or a file you picked, on a site kept awake or one that sends you notifications stays awake, and the extension is told it couldn't.
   Test: ExtensionTabStateTests.aDiscardedTabSleepsAndSaysSo
+- While an extension waits for a tab to sleep, you revisit the tab, it changes pages or you keep the site awake → the tab stays open.
+  Test: ExtensionTabStateTests.aPendingDiscardRespectsChangesToThePage
 - An extension sets `autoDiscardable` to false with `tabs.update` → the tab stays out of idle and low-memory sleep, and `tabs.discard()` picks another tab. An explicit discard by ID still works. Extension pages see the same choice in `tabs.get` and `tabs.query` until the tab closes or changes profile.
   Test: ExtensionTabStateTests.anExtensionCanKeepOneTabOutOfAutomaticSleep
   Test: ExtensionTabStateTests.aWorkerCanUpdateOnlyAutoDiscardable
@@ -440,6 +446,11 @@
   Test: ExtensionWindowTests.aMinimizedOrUnfocusedWindowIsPlacedAsInChrome
 
 ## Side panels
+- An extension with external messaging fails to start its background while panels are waiting → the panels share one retry before loading. If no panel is waiting, the next one to open triggers the retry.
+  Test: ExtensionSidePanelTests.waitingPanelsShareOneBackgroundRetry
+  Test: ExtensionSidePanelTests.aBackgroundFailureWaitsForAPanelBeforeRetrying
+- That retry fails too → the panel offers Try Again and keeps its first request until the background starts. Replacing the panel cancels its retry.
+  Test: ExtensionSidePanelTests.aFailedPanelWaitsForRetryUnlessReplaced
 - An extension's side panel opens, or closes → the panel is there, or gone, at once and the page glides narrower or wider beside it, from the keyboard too; with Reduce Motion the page takes its new width at once.
   Test: ExtensionSidePanelTests.thePageGlidesAsThePanelOpensAndCloses
 - A side panel open in a space on frosted glass → the seam beside the page is frosted as the sidebar is, until the page has closed over it.

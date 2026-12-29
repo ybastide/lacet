@@ -28,6 +28,8 @@
   Test: SettingsPageTests.aProxyChangedInAnotherWindowShowsHereAtOnce
 - Direct → pages connect without a proxy, even one the Mac's settings name. A site that can't be reached that way fails, and the Mac's proxy is never asked for it.
   Test: ProfileProxyTests.directSetsNoProxyAndIgnoresTheMacs
+  Test: ProfileProxyTests.switchingToDirectDoesNotRetryThroughThePreviousProxy
+  Check system settings on a disposable Mac with a logging HTTP and HTTPS proxy. Verify System reaches it before and after Direct, and Direct sends it no requests when a destination cannot be reached.
 - Manual → pages go through the HTTP, HTTPS or SOCKS5 server entered, signing in with the username and password kept in this Mac's Keychain. A host or port Zigzag can't use is marked and not kept; until there's a server, pages go by the Mac's settings.
   Test: ProfileProxyTests.manualHTTPAndSOCKS5CarryPages
   Test: ProfileProxyTests.theSignInComesFromTheKeychainTestVault

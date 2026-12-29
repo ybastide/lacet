@@ -14,7 +14,8 @@
 - 有存取權杖的 GitHub 即時資料夾現在每 5 分鐘更新一次。以前，所有即時資料夾都是每 30 分鐘更新一次；訂閱來源和沒有權杖的 GitHub 即時資料夾仍然如此，低耗電模式下仍然全部每小時更新一次。
 - 即時資料夾中未載入的網頁現在有一個按鈕，可將其移出資料夾：按一下網頁的 × 可卸載網頁，再按一下可將其移除。移除的網頁在資料夾下次更新時不會再回來。
 - 此分支現已更名為 Lacet，並有了自己的圖像，這是 Zigzag 商標政策對分支的要求。設定和資料儲存在獨立的檔案夾中，與 Zigzag 的分開。
-- 現在可以用 AppleScript 建立分頁群組、重新命名群組，也可以將分頁移入或移出群組。查看已儲存的群組列表時不會開啟裡面的網頁。 ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- 網站要求使用相機、麥克風或位置、傳送通知或共享螢幕時，可以選擇只允許一天。也可以在「網站設定」或「設定」›「隱私」›「網站權限」中提前撤銷授權。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1018](https://github.com/ZigaoWang/zigzag/issues/1018))
+- 選擇「輔助說明 › 開始偵錯記錄（10 秒）」可記錄 Zigzag 在問題發生時的運作情形。記錄只會儲存在你的 Mac 上，是否分享由你決定。若要隨報告一併送出，請將檔案從 Finder 拖到電子郵件或 GitHub 議題中。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1042](https://github.com/ZigaoWang/zigzag/issues/1042))
 
 ### 修正
 - 即使你願意允許，AI App 也無法再上傳更多含有你機密的檔案：`.env` 檔案、私密金鑰、shell 記錄、`~/.aws` 和 `~/.config` 等憑證檔案夾、密碼管理程式的資料、「郵件」、「訊息」以及其他 App 的私人資料。先前只擋下鑰匙圈、SSH 和 GPG 金鑰、Zigzag 的資料以及其他瀏覽器的個人檔案。當 App 要求上傳單一檔案時，詢問中現在還會顯示檔案的位置，而不只是名稱。
@@ -24,9 +25,10 @@
 - 在 Mac 的「鍵盤」設定裡開啟「鍵盤導覽」後，摺疊成圖示的側邊欄現在在視窗打開時會保持摺疊。以前側邊欄可能會自己展開，蓋在網頁上。
 - 關閉廣告阻擋後，Zigzag 不再下載廣告過濾列表。先前無論是否開啟都會取得並更新；現在會在你開啟廣告阻擋時下載，並在你關閉後停止更新。
 - 當 Mac 自己的加密 DNS（例如 iCloud 私密轉送）代替你選擇的安全 DNS 伺服器查詢位址時，「設定 › 網路」現在會說明這一點。以前即使在這種情況下，顯示的也是你選擇的伺服器。macOS 一律優先使用自己的加密 DNS，這一點沒有改變。
-- 修正了在網頁載入期間關閉廣告阻擋後，該頁的過濾規則有時又會生效的問題。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- 在瀏覽記錄的搜尋結果中還原刪除後，按方向鍵就能從選取的網頁繼續往上或往下選。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
-- 返回文件時，即使「快速查看」還在載入，也能立即重置縮放比例。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 所有個人資料都已重新開啟跨網站追蹤防護。你可以在「網站設定」中選擇允許內嵌式登入，或阻擋這個網站的所有第三方 Cookie。感謝 [Lakeland97](https://github.com/Lakeland97)。([#801](https://github.com/ZigaoWang/zigzag/issues/801))
+- 全螢幕時，視窗按鈕直接浮在工具列或網頁上，背後不再有灰色橫條。網址列設為自動隱藏時，會跟著視窗按鈕一起出現和收起。 ([#1083](https://github.com/ZigaoWang/zigzag/issues/1083))
+- 看影片時如果 WebKit 停止了網頁，重新載入完成時只要同一部影片已經就緒，Zigzag 就能將進度調回剛才看到的位置附近。 ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- 清除 Cookie 時切換到其他分頁，新選取的分頁不會再跟著重新載入。
 
 ## [1.1.0] - 2026-12-18
 
@@ -78,6 +80,8 @@
 - 選擇「固定並關閉群組」可將分頁群組固定為資料夾，並關閉群組中的分頁。若要還原這些分頁，請在資料夾選單中選擇「取消固定群組」。 ([#1074](https://github.com/ZigaoWang/zigzag/issues/1074))
 - 在分頁上按右鍵，選擇「讓其他分頁休眠」，就能讓目前空間中在背景執行的分頁休眠。將指標移到側邊欄中正在執行的分頁上，即可查看大約的記憶體用量。 ([#1075](https://github.com/ZigaoWang/zigzag/issues/1075))
 - 把側邊欄拉窄後，仍能看到每個分頁標題的前幾個字。再往內拉一點，就只顯示圖示。
+- 現在可以用 AppleScript 建立分頁群組、重新命名群組，也可以將分頁移入或移出群組。查看已儲存的群組列表時不會開啟裡面的網頁。 ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
+- 按住 ⌘ 或 ⇧ 點選，就能一起選取收藏卡片、固定磚和側邊欄中的項目。拖到其他區域、視窗、空間或個人資料後，按一次 ⌘Z 就能全部還原。感謝 [datarip](https://github.com/datarip)。 ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009), [#569](https://github.com/ZigaoWang/zigzag/issues/569))
 
 ### 變更
 - 在側邊欄拖動固定頁面和檔案夾時，會正好落在線條指示的位置。在開啟的檔案夾名稱正下方放開，會放進它的最上面；在它最後一行下方，往右移一格就留在檔案夾裡。拖著停在關著的檔案夾上它會打開，靠近列表上下邊緣時列表會捲動，空檔案夾保持原位，一次 ⌘Z 就能復原移動。感謝 [datarip](https://github.com/datarip)。([#729](https://github.com/ZigaoWang/zigzag/pull/729))
@@ -101,6 +105,7 @@
 - 登入欄位下方的密碼選單裡，最底下開啟已儲存密碼的連結現在叫「管理密碼」。以前它叫「密碼」，和上面開啟 Mac 本身清單的「密碼…」幾乎一樣。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - 廣告阻擋改用 12 月 24 日的 EasyList、EasyPrivacy 和 EasyList China。之前的是 11 月 8 日的。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
 - 傳送到服務的下載規則，表單現在會說明權杖怎樣放進引數：{secret} 就是「權杖」欄位裡的內容。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 側邊欄還看得到分頁標題時，移入游標會保留你設定的寬度。只有縮到剩下圖示時才會自動展開。
 
 ### 修正
 - 在從螢幕邊緣拉出的側邊欄裡，指標停在已固定分頁或收藏的方塊上，現在會像停在分頁的列上一樣，把它的頁面拉到側邊欄旁邊。分割顯示或方塊群組的方塊上，出來的是指標下那一部分的頁面。 感謝 [Lakeland97](https://github.com/Lakeland97) 的回報。 ([#982](https://github.com/ZigaoWang/zigzag/issues/982))
@@ -895,6 +900,38 @@
 - 關閉分頁時，如果旁邊的分頁正在休眠，Zigzag 會優先切回目前空間中最近用過且仍在執行的分頁。 ([#1076](https://github.com/ZigaoWang/zigzag/issues/1076))
 - 嵌入擴充功能側邊面板的網頁，現在可以在擴充功能允許的情況下傳送訊息給它。 ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
 - 修正列印或儲存為 PDF 時，重新繪製視窗可能導致 Zigzag 閃退的問題。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 對收藏或固定網頁選擇「卸載網頁」，現在會一併卸載所有視窗中的副本。還原時，只有原本操作的視窗會重新載入網頁。感謝 [datarip](https://github.com/datarip)。 ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009))
+- 修正了在網頁載入期間關閉廣告阻擋後，該頁的過濾規則有時又會生效的問題。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 在瀏覽記錄的搜尋結果中還原刪除後，按方向鍵就能從選取的網頁繼續往上或往下選。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 返回文件時，即使「快速查看」還在載入，也能立即重置縮放比例。 ([#1057](https://github.com/ZigaoWang/zigzag/issues/1057))
+- 在影片較多的網頁上，重播影片或靜音時，Zigzag 會減少重複運算。 ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- 問題報告現在會顯示擴充功能何時要求重新載入畫面上的網頁。這筆紀錄包含網站主機名稱，私人標籤頁除外。 ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- 在一般視窗中，延伸功能側邊面板裡的網頁現在送出第一則訊息就能收到回覆。 ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- 支援通行密鑰的電話號碼欄位現在會同時顯示通行密鑰和聯絡人資訊。 ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- 打字時，Zigzag 會稍等一下再檢查有沒有新的 Cookie 提示。
+- 固定分頁時，清單中不再顯示透過訂閱來源自動更新的即時資料夾。 ([#1081](https://github.com/ZigaoWang/zigzag/issues/1081))
+- 縮放網頁後，網址列能更貼合捲動速度，往上捲一點時也會保持隱藏。從本機開發頁面滑到分割畫面時，開發者工具列不再留下一塊空白。 ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- 在頁首繼續往下拉時，網址列的背景不再斷成兩截。 ([#1059](https://github.com/ZigaoWang/zigzag/issues/1059))
+- 關閉子母畫面時，如果另一部影片進入全螢幕，網頁會留在原本的視窗，不會移到螢幕邊緣的預覽中。 螢幕邊緣的預覽會等子母畫面關閉後再移入影片。 感謝 [Lakeland97](https://github.com/Lakeland97)。 ([#1017](https://github.com/ZigaoWang/zigzag/issues/1017))
+- 如果網站在登入建議出現後才要求使用通行密鑰，再按一下欄位就能看到通行密鑰。 ([#559](https://github.com/ZigaoWang/zigzag/issues/559))
+- 回復視窗時，即使網頁 App 未能在背景啟動，下次開啟時視窗也會立即移到最前方。
+- 如果已找到的影音片段正在播放聲音，Zigzag 就不會再掃描整個頁面尋找音訊來源。 ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- 在聊天框裡打字時，Zigzag 不會再因為輸入內容改變就重新掃描整個頁面尋找 Cookie 提示。
+- 在長對話中停頓後繼續打字時，Zigzag 檢查 Cookie 橫幅造成第一個字延遲出現的情況減少了。
+- 按下 Return 或 Esc 時，其他視窗開啟的選單不會再跟著反應。
+- 分頁即將進入睡眠時，如果你切回分頁或分頁播放了聲音，Zigzag 就會讓它保持啟用。將分頁加入喜好項目、允許網站傳送通知或讓網站保持喚醒，也會取消這次睡眠。
+- 動態消息裡的影片都暫停時，Zigzag 不再每次捲動都逐一檢查影片。 ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- 在動態消息中切換影片時，Zigzag 不再重複尋找每個播放器裡的影片。 ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- 選擇在 Zigzag 下載檔案後，同一條下載規則不會再針對這個檔案詢問第二次。
+- 如果延伸功能剛建立的檔案還沒準備好就開始下載，Zigzag 會自動再試一次。
+- Mac 的時鐘往回調後，延伸功能也能立即恢復運作。
+- 在 PDF 或閱讀模式中按 Esc，只會關閉彈出的確認視窗。
+- 停止重新載入後立刻再試，Zigzag 會再次詢問是否重新送出表單。
+- 在權限提示仍開啟時封鎖 WebRTC，之後按下該提示中的「允許」也不會再解除封鎖。
+- 即使已關閉開啟彈出式視窗的分頁，封鎖 WebRTC 也會套用到仍開啟的彈出式視窗。
+- 將分頁移到另一個個人資料後，從這個分頁開啟的彈出式視窗仍使用原本的權限設定。
+- 擴充功能啟動失敗後，側邊面板需要使用它時，Zigzag 會再試一次。 ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- 分頁從睡眠中恢復後，用上一頁或下一頁切換影片或 Podcast 章節時，播放器跳到對應位置後，Zigzag 不會再重新載入頁面。
 
 ## [1.0.1] - 2026-12-20
 

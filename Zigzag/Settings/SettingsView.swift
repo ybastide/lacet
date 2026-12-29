@@ -1799,6 +1799,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private var trustedCertificatesToken: SignalToken?
     /// Kept cookies' sites, changed in Site Controls or here (#334).
     private var keptCookiesToken: SignalToken?
+    /// Per-site third-party cookie choices, changed in Site Controls or here (#801).
+    private var crossSiteCookiesToken: SignalToken?
     private var sitePermissionsToken: SignalToken?
     /// Clear Cookies…, Add Site… and the quit switch, for the debug bridge.
     private weak var clearCookiesButton: PillButton?
@@ -3148,6 +3150,11 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         cookieBanners.onSelect = { index in CookieBanners.mode = CookieBanners.Mode.allCases[index] }
         reloadBlocking()
         keptCookiesToken = KeptCookies.changed.observe { [weak self] in
+            guard let self, self.showsWebsiteData else { return }
+            self.reloadPrivacy()
+            self.layoutDocument()
+        }
+        crossSiteCookiesToken = SiteCookiePolicy.changed.observe { [weak self] _ in
             guard let self, self.showsWebsiteData else { return }
             self.reloadPrivacy()
             self.layoutDocument()
@@ -5034,6 +5041,16 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         dropdown.onSelect?(index)
     }
 
+    /// Runs a site permission row's revoke action, as its menu does.
+    func debugRevokeSitePermission(_ title: String) {
+        guard let row = debugRows(sitesGroup).first(where: { $0.debugTitle == title }),
+              let dropdown = (row.control as? NSStackView)?.arrangedSubviews.first as? DropdownButton,
+              let action = dropdown.actions.first(where: { $0.title == String(localized: "Revoke One-Day Grant",
+                                                                                comment: "Action in a permission row's menu in Site Controls and Settings: ends a one-day grant for the site.") }) else { return }
+        MenuPanel.current?.close(animated: false)
+        action.run()
+    }
+
     var debugScroll: NSScrollView? { scroll }
     var debugSiteDataReady: Bool { siteDataList.model?.state == .loaded && siteDataList.debugListed > 0 }
     var debugSiteDataCount: Int { siteDataList.model?.entries.count ?? 0 }
@@ -6653,13 +6670,14 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             && PageFullScreen.pageSites.isEmpty && PageFullScreen.screenSites.isEmpty && CookieBanners.sitesHandled.isEmpty && CookieBanners.sitesLeft.isEmpty
             && SiteJavaScript.sitesOn.isEmpty && SiteJavaScript.sitesOff.isEmpty && ClientCertificates.sites(profile: profile.id).isEmpty && SiteBoosts.sites.isEmpty
             && SiteIcons.sites.isEmpty && SiteUserAgents.sites.isEmpty && kept.isEmpty
+            && SiteCookiePolicy.sites(in: profile.id).isEmpty
         // A user agent Zigzag sends a site by itself lists like a choice, though Reset All has nothing to forget there.
         let builtInAgentSites = Set(SiteUserAgents.builtIns().map(\.site))
         let reset = PillButton(title: String(localized: "Reset All…", comment: "Button beside Sites in Settings › Privacy: forgets the choices made for single sites."))
         sitesReset = nothingChosen ? nil : reset
         reset.onClick = { [weak self] _ in
             self?.confirm(title: String(localized: "Reset choices made for single sites?", comment: "Title of the sheet that forgets the choices made for single sites."),
-                          message: String(localized: "Ads are blocked again everywhere, extensions run on every site, sites ask again for your camera, microphone, location, notifications and certificates, zoom, JavaScript, dark pages, full screen and cookie banners follow your settings again, every site’s tabs can sleep in the background, no site keeps its cookies when they’re cleared, and zapped elements, site styles and site icons are removed.",
+                          message: String(localized: "Ads are blocked again everywhere, extensions run on every site, sites ask again for your camera, microphone, location, notifications and certificates, zoom, JavaScript, dark pages, full screen, cookie banners and third-party cookies follow your settings again, every site’s tabs can sleep in the background, no site keeps its cookies when they’re cleared, and zapped elements, site styles and site icons are removed.",
                                           comment: "Message of the sheet that forgets the choices made for single sites."),
                           action: String(localized: "Reset All", comment: "Button of the sheet that forgets the choices made for single sites.")) {
                 ContentBlocker.allowedSites = []
@@ -6679,6 +6697,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                 boosted.forEach { PageBoosts.refreshOpenTabs(site: $0) }
                 SiteIcons.forgetAll()
                 SiteUserAgents.forgetAll()
+                SiteControl.forgetAllCrossSiteCookies(in: profile.id)
                 KeptCookies.setSites([], in: profile.id)
                 self?.reloadPrivacy()
                 self?.layoutDocument()
@@ -6698,6 +6717,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             .union(PageFullScreen.pageSites).union(PageFullScreen.screenSites).union(CookieBanners.sitesHandled).union(CookieBanners.sitesLeft)
             .union(SiteJavaScript.sitesOn).union(SiteJavaScript.sitesOff).union(ClientCertificates.sites(profile: profile.id)).union(SiteBoosts.sites)
             .union(SiteIcons.sites).union(SiteUserAgents.sites).union(builtInAgentSites).union(kept)
+            .union(SiteCookiePolicy.sites(in: profile.id))
         var listed = 0, more = 0
         // Each site's header and rows, boxed once it's known how many there are.
         var items: [(site: String, header: FormRow, contents: String, build: () -> [FoldRow])] = []
@@ -6755,20 +6775,33 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                     }
                     // Found by the permission's name and by its choice, as the menu and the site panel say it (#532).
                     let choice = SitePermissions.choice(permission, origin: origin, profile: profile.id)
-                    let choiceWords = "\(choice.title) \(PermissionChoice.summary([choice]))"
-                    add(permission.title, detail ?? "", choiceWords) { [weak self] in
-                        let options = permission.choices
+                    let options = permission == .webRTC ? permission.choices.map(PermissionRowChoice.init(choice:)) : permission.rowChoices()
+                    let rowChoice = SitePermissions.rowChoice(permission, origin: origin, profile: profile.id)
+                    let status = SitePermissions.temporaryStatus(for: permission, origin: origin, profile: profile.id, choice: rowChoice)
+                    let rowDetail = status ?? detail
+                    let choiceWords = "\(rowChoice.title) \(PermissionChoice.summary([choice])) \(rowDetail ?? "")"
+                    add(permission.title, rowDetail ?? "", choiceWords) { [weak self] in
                         let dropdown = DropdownButton()
                         dropdown.options = options.map { DropdownButton.Option(title: $0.title) }
-                        dropdown.selectedIndex = options.firstIndex(of: choice) ?? 0
+                        dropdown.selectedIndex = options.firstIndex(of: rowChoice) ?? 0
+                        if status != nil {
+                            dropdown.actions = [DropdownButton.Action(
+                                title: String(localized: "Revoke One-Day Grant",
+                                              comment: "Action in a permission row's menu in Site Controls and Settings: ends a one-day grant for the site."),
+                                symbol: "xmark") { [weak self] in
+                                SitePermissions.revokeTemporaryGrant(for: permission, origin: origin, profile: profile.id)
+                                self?.reloadPrivacy()
+                                self?.layoutDocument()
+                            }]
+                        }
                         dropdown.onSelect = { [weak self] index in
-                            SitePermissions.setChoice(options[index], for: permission, origin: origin, profile: profile.id)
+                            SitePermissions.setRowChoice(options[index], for: permission, origin: origin, profile: profile.id)
                             self?.permissionsChangedHere.insert("\(origin)|\(permission.rawValue)")
                             self?.reloadPrivacy()
                             self?.layoutDocument()
                         }
-                        return [makeRow(permission.title, detail: detail, keywords: choiceWords, control: dropdown) { [weak self] in
-                            SitePermissions.setChoice(.ask, for: permission, origin: origin, profile: profile.id)
+                        return [makeRow(permission.title, detail: rowDetail, keywords: choiceWords, control: dropdown) { [weak self] in
+                            SitePermissions.setRowChoice(.ask, for: permission, origin: origin, profile: profile.id)
                             self?.permissionsChangedHere.remove("\(origin)|\(permission.rawValue)")
                         }]
                     }
@@ -6986,6 +7019,28 @@ final class SettingsView: NSView, NSTextFieldDelegate {
                     // Nothing kept to clear: the menu is the way to change it.
                     guard agent == nil else { return [makeRow(title, control: dropdown) { control.clear(in: controlContext) }] }
                     return [makeRow(title, detail: detail, control: dropdown, clear: nil)]
+                }
+            }
+            if SiteControl.crossSiteCookies.isAvailable(in: controlContext) {
+                let control = SiteControl.crossSiteCookies
+                let title = control.title
+                let choice = control.crossSiteCookieChoice(in: controlContext)
+                let detail = SiteCookiePolicy.detail(for: choice)
+                add(title, detail) { [weak self] in
+                    guard WebKitPrivateAPI.supportsCookieExceptions else {
+                        return [makeRow(title, control: NSView()) { control.clear(in: controlContext) }]
+                    }
+                    let choices = SiteCookiePolicy.choices
+                    let dropdown = DropdownButton()
+                    let menu = SiteCookiePolicy.menu(forSite: controlContext.site, in: controlContext.profileID)
+                    dropdown.options = menu.titles.map { DropdownButton.Option(title: $0) }
+                    dropdown.selectedIndex = menu.selected
+                    dropdown.onSelect = { [weak self] index in
+                        control.write(.crossSiteCookies(choices[index]), in: controlContext)
+                        self?.reloadPrivacy()
+                        self?.layoutDocument()
+                    }
+                    return [makeRow(title, detail: detail, control: dropdown) { control.clear(in: controlContext) }]
                 }
             }
             if SiteIcons.all[site] != nil {

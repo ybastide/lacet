@@ -79,6 +79,23 @@ final class PageCardView: NSView {
     private var stripHide: DispatchWorkItem?
     private var stripZone: NSTrackingArea?
     private let stripBacking = ColorView()
+    // WebKit's rubber-band color can differ from the card. Extend only the paint under
+    // the moving bar, leaving the web view and its scroll position alone (#1059).
+    private let pulledBand = BarGround()
+    var bandPull: CGFloat = 0 {
+        didSet { if bandPull != oldValue { placePulledBand() } }
+    }
+
+    private func placePulledBand() {
+        let top = max(0, bounds.height - contentTop)
+        let height = band > 0 && pageMeetsBand ? min(top, bandPull) : 0
+        pulledBand.isHidden = height <= 0
+        guard height > 0 else { return }
+        Tokens.Motion.withoutAnimation {
+            pulledBand.frame = NSRect(x: 0, y: top - height, width: bounds.width, height: height)
+        }
+    }
+
     private var stripTouch: TouchWatch?
     /// Whether the strip floats over the page rather than taking its own room at the card's top.
     private var floatsStrip: Bool { stripFloats && headerOnCard }
@@ -89,13 +106,27 @@ final class PageCardView: NSView {
     /// The card's top under the bar, in the page's ground, so the bar and page read as one card.
     var band: CGFloat = 0 { didSet { if band != oldValue { needsLayout = true } } }
 
-    /// Slides the page, already laid out at the band it has now, there from where it was with the band at `was`, a
-    /// strip on the card riding along (#1059). `kept` is the part of the move the page has scrolled back by: that much
-    /// of it doesn't slide, so the content stays still on screen (#645).
-    func slidePage(fromBand was: CGFloat, with curve: Tokens.Motion.Curve, kept: CGFloat = 0) {
-        guard band != was else { return }
+    /// A regular page slides within its band. A developer viewport sits in the middle of
+    /// its room, so use its actual top in the window's flipped layout.
+    var pageTopForBar: CGFloat {
+        guard pageSize != nil, let holder, holder.superview === clip else { return band }
+        return frame.maxY - holder.frame.maxY
+    }
+
+    /// Predict the same placement as `place(_:in:)` before WebKit gets the larger viewport.
+    func pageRise(forRoomChange change: CGFloat) -> CGFloat {
+        guard change != 0, let pageSize, let holder, holder.superview === clip else { return change }
+        let content = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - contentTop + change)
+        let next = Self.pageRect(content: underFileHeader(content), size: pageSize, docked: holder.dockedRoom, scales: Self.canScale(webView))
+        return next.maxY - holder.frame.maxY
+    }
+
+    /// The page is already at its final size. Slide only the part of its movement that the scroll didn't absorb.
+    func slidePage(fromTop was: CGFloat, with curve: Tokens.Motion.Curve, kept: CGFloat = 0) {
+        let top = pageTopForBar
+        guard top != was else { return }
         let place = clip.frame
-        Tokens.Motion.withoutAnimation { clip.frame.origin.y -= band - was + kept }
+        Tokens.Motion.withoutAnimation { clip.frame.origin.y -= top - was + kept }
         Tokens.Motion.glide(clip, to: place, duration: curve.duration, timing: curve.timing)
     }
     #if DEBUG
@@ -838,6 +869,8 @@ final class PageCardView: NSView {
         surface.layer?.addSublayer(edge)
         header.isHidden = true
         stripBacking.isHidden = true
+        pulledBand.isHidden = true
+        clip.addSubview(pulledBand)
         clip.addSubview(stripBacking)
         clip.addSubview(header)
         refreshColors()
@@ -960,6 +993,7 @@ final class PageCardView: NSView {
     var debugStripFrame: NSRect { header.frame }
     var debugStripAlpha: CGFloat { header.alphaValue }
     var debugStripBacking: NSView { stripBacking }
+    var debugPulledBand: ColorView { pulledBand }
     /// The pointer left the page's top just now and the wait is over.
     func debugHideStripIfIdle() -> Bool { hideStripIfIdle(animated: false) }
     #endif
@@ -1023,6 +1057,7 @@ final class PageCardView: NSView {
             turning.frame = bounds
             surface.frame = bounds
             clip.frame = bounds
+            placePulledBand()
             // The clip isn't flipped: the band and then the header are at its top edge, the page fills the rest below.
             if !liftsHeader {
                 header.frame = stripFrame
@@ -1153,6 +1188,7 @@ final class PageCardView: NSView {
     private func refreshGround() {
         refreshLoadingCard()
         Tokens.Motion.withoutAnimation { surface.layer?.backgroundColor = cgColor(ground) }
+        pulledBand.color = ground
         let groundColor: NSColor? = isSection ? Tokens.Color.cardBackground : pageColor
         Self.paintGround(of: webView, groundColor)
         // The pane's strip lies on the card's ground: its ink follows that, not a clear color the card can't wear.

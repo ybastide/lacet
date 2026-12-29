@@ -216,6 +216,115 @@ struct TabSleepTests {
         return TabSleep.queue.pending.contains(tab.id)
     }
 
+    @Test func busyTabsAreCheckedAgainWhenTheirTurnToSleepComes() async throws {
+        let before = Library.shared.snapshot
+        defer { Library.shared.restore(before) }
+        let manager = TabManager(spaceID: Library.shared.spaces[0].id)
+        defer { manager.invalidate() }
+        let front = manager.newTab(url: nil)
+        let visited = manager.newTab(url: nil, select: false)
+        let heard = manager.newTab(url: nil, select: false)
+        let moved = manager.newTab(url: nil, select: false)
+        let favorite = manager.newTab(url: nil, select: false)
+        let idle = manager.newTab(url: nil, select: false)
+        let tabs = [visited, heard, moved, favorite, idle]
+        let pages = tabs.map { $0.ensureWebView() }
+        for page in pages { page.loadHTMLString("<title>Ready</title>", baseURL: nil) }
+        for _ in 0..<200 where pages.contains(where: { $0.title != "Ready" || $0.isLoading }) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(pages.allSatisfy { $0.title == "Ready" })
+        var slept: [UUID] = []
+        for (index, tab) in tabs.enumerated() {
+            tab.lastActivated = Date().addingTimeInterval(-10 * minute)
+            let pid = try #require(EnergyWatch.processID(of: pages[index]))
+            try #require(pid > 0)
+            EnergyWatch.shared.queueSleep(tab, process: tab === moved ? pid + 1 : pid) { slept.append($0.id) }
+        }
+        manager.select(visited)
+        manager.select(front)
+        heard.debugShowSound(playing: true, muted: false)
+        heard.debugShowSound(playing: false, muted: false)
+        favorite.isFavorite = true
+        for _ in 0..<250 where !idle.isSuspended { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(idle.isSuspended)
+        #expect(visited.webView === pages[0])
+        #expect(heard.webView === pages[1])
+        #expect(moved.webView === pages[2])
+        #expect(favorite.webView === pages[3])
+        #expect(slept == [idle.id])
+    }
+
+    @Test func aQueuedSleepRespectsAVisitOrPlaybackSinceTheIdleCheck() async throws {
+        let before = Library.shared.snapshot
+        defer { Library.shared.restore(before) }
+        let manager = TabManager(spaceID: Library.shared.spaces[0].id)
+        defer { manager.invalidate() }
+        let front = manager.newTab(url: nil)
+        let visited = manager.newTab(url: nil, select: false)
+        let heard = manager.newTab(url: nil, select: false)
+        let idle = manager.newTab(url: nil, select: false)
+        let visitedPage = visited.ensureWebView(), heardPage = heard.ensureWebView()
+        idle.ensureWebView()
+        for (index, tab) in [visited, heard, idle].enumerated() {
+            tab.lastActivated = Date().addingTimeInterval(-Double(123 - index) * minute)
+        }
+        manager.sleepIdleTabs()
+        try #require([visited, heard, idle].allSatisfy { TabSleep.queue.pending.contains($0.id) })
+
+        // Both are back in the background and silent by the time the queue starts.
+        manager.select(visited)
+        manager.select(front)
+        heard.debugShowSound(playing: true, muted: false)
+        heard.debugShowSound(playing: false, muted: false)
+        for _ in 0..<200 where !idle.isSuspended { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(idle.isSuspended)
+        #expect(visited.webView === visitedPage)
+        #expect(heard.webView === heardPage)
+    }
+
+    @Test func aQueuedSleepRespectsNewSiteAndFavoriteChoices() async throws {
+        let name = "QueuedSleep-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        let saved = (KeepAwake.defaults, SitePermissions.defaults)
+        KeepAwake.defaults = defaults
+        SitePermissions.defaults = defaults
+        defer {
+            (KeepAwake.defaults, SitePermissions.defaults) = saved
+            defaults.removeScratchSuite(name)
+        }
+        let before = Library.shared.snapshot
+        defer { Library.shared.restore(before) }
+        let manager = TabManager(spaceID: Library.shared.spaces[0].id)
+        defer { manager.invalidate() }
+        let front = manager.newTab(url: nil)
+        let kept = manager.newTab(url: nil, select: false)
+        let favorite = manager.newTab(url: nil, select: false)
+        let notifying = manager.newTab(url: nil, select: false)
+        let idle = manager.newTab(url: nil, select: false)
+        let tabs = [kept, favorite, notifying, idle]
+        let pages = tabs.map { $0.ensureWebView() }
+        front.debugShow(URL(string: "https://video.example.com/one")!)
+        kept.debugShow(URL(string: "https://video.example.com/two")!)
+        notifying.debugShow(URL(string: "https://chat.example.org/")!)
+        for (index, tab) in tabs.enumerated() {
+            tab.lastActivated = Date().addingTimeInterval(-Double(124 - index) * minute)
+        }
+        manager.sleepIdleTabs()
+        try #require(tabs.allSatisfy { TabSleep.queue.pending.contains($0.id) })
+
+        // A choice made in another tab applies before the next idle check.
+        KeepAwake.set(true, for: front.url)
+        favorite.isFavorite = true
+        SitePermissions.setNotifications(true, origin: "https://chat.example.org", profile: notifying.profile.id)
+        try #require(notifying.notifiesUser)
+        for _ in 0..<200 where !idle.isSuspended { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(idle.isSuspended)
+        #expect(kept.webView === pages[0])
+        #expect(favorite.webView === pages[1])
+        #expect(notifying.webView === pages[2])
+    }
+
     enum Leaving: CaseIterable { case toATab, toASpace, dragToASpace, separating }
 
     /// Leaves the split `tab` is in; `other` is a tab outside it.

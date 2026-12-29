@@ -828,11 +828,13 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, AsksToLe
         case .fullScreen: return
         case .pictureInPicture:
             isEndingForCard = true
-            EdgeLensPolicy.endPresentation(of: tab) { [weak self] ended in
+            EdgeLensPolicy.endPresentation(of: tab, cancelOnFullScreen: true) { [weak self] ended in
                 guard let self else { return }
                 self.isEndingForCard = false
                 // Put away or closed meanwhile: the page stays in its tab.
                 guard ended, self.startedWithoutPage, self.isDockedInPage, !self.isLeaving, !self.isClosing, !self.tab.isClosed else { return }
+                // Another presentation can start while WebKit closes the first one.
+                guard EdgeLensPolicy.presentation(of: self.tab) == .none else { return }
                 move()
             }
         }
@@ -1588,6 +1590,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, AsksToLe
         if overFullScreen { window.collectionBehavior.insert(.fullScreenAuxiliary) }
         window.setFrame(frame, display: false)
         super.init(window: window)
+        DebugRecording.record(.windowOpened, "Zigzag Mini", site: tab.url?.host(), isPrivate: tab.isPrivate)
         window.delegate = self
         window.contentView = root
         window.eventInterceptor = { [weak self] event in
@@ -3162,6 +3165,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, AsksToLe
     }
 
     func windowWillClose(_ notification: Notification) {
+        DebugRecording.record(.windowClosed, "Zigzag Mini", site: tab.url?.host(), isPrivate: tab.isPrivate)
         followWork?.cancel()
         followWork = nil
         followToken &+= 1

@@ -26,7 +26,11 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
       // The videos you started or changed the sound of yourself: one that plays or changes volume within a second of
       // your own press on it, or a key while it's in view (not typing in a field). A press elsewhere on the page, a
       // finger scrolling a feed or a click through a link to another page doesn't start the video that plays next.
-      const started = new WeakSet();
+      const started = new WeakMap();
+      const sourceOf = v => {
+        const src = v.currentSrc;
+        return src && src.length <= 8192 && /^https?:[/][/]/.test(src) ? src : null;
+      };
       let pressed = null;
       const press = (e) => {
         if (!e.isTrusted) return;
@@ -39,17 +43,17 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
       addEventListener('keydown', press, true);
       const noteStart = (v) => {
         // Skip the layout read on repeat plays and volume changes once the press counted (#1019).
-        if (!pressed || started.has(v) || performance.now() - pressed.at >= 1000) return;
+        if (!pressed || performance.now() - pressed.at >= 1000 || (started.has(v) && started.get(v) === sourceOf(v))) return;
         const r = v.getBoundingClientRect();
         const hit = pressed.key ? r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth
           : pressed.x >= r.left - 24 && pressed.x <= r.right + 24 && pressed.y >= r.top - 24 && pressed.y <= r.bottom + 24;
-        if (hit) started.add(v);
+        if (hit) started.set(v, sourceOf(v));
       };
       const engage = (e) => { if (e.target && e.target.tagName === 'VIDEO') noteStart(e.target); };
       // When each video began playing with its sound on, in ms since 1970; gone once it pauses or goes quiet.
       const heard = new WeakMap();
-      const hearing = (v) => {
-        if (!v.paused && !v.ended && v.readyState >= 2 && !v.muted && v.volume > 0) { if (!heard.has(v)) heard.set(v, Date.now()); }
+      const hearing = (v, audible) => {
+        if (audible && v.readyState >= 2) { if (!heard.has(v)) heard.set(v, Date.now()); }
         else heard.delete(v);
         return heard.get(v) || 0;
       };
@@ -57,36 +61,66 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
       const voiced = (v) => {
         try { return (v.audioTracks && v.audioTracks.length > 0) || v.webkitAudioDecodedByteCount > 0 || !!v.mozHasAudio; } catch (e) { return false; }
       };
-      const describe = () => {
-        list = trees().flatMap((r) => Array.from(r.querySelectorAll('video')));
+      // Playback changes schedule a report. Between reports a scroll only needs to know
+      // whether there was a playing video to reposition, even if the feed just removed it.
+      let hasPlayingVideo = false, away = false;
+      const describe = (media, players) => {
+        // Only the document's own media count for sound. WebKit handles shadow roots.
+        const direct = [];
+        let sound = false;
+        for (const m of media) {
+          if (m.localName === 'video') direct.push(m);
+          else if (!sound && loud(m)) sound = true;
+        }
+        list = trees().flatMap((r) => r === document
+          ? direct
+          : players?.get(r) ?? Array.from(r.querySelectorAll('video')));
+        // Sample playback once per clip for sound, player selection and the card (#1019).
+        const all = list.map((v, i) => {
+          const active = !v.paused && !v.ended;
+          const audible = loud(v, active);
+          if (i < direct.length && audible) sound = true;
+          return { v, i, active, a: hearing(v, audible) };
+        });
         // A feed may keep hundreds: told of are the first 12, up to 12 that play, heard ones first, and the card's.
-        const all = list.map((v, i) => ({ v, i, a: hearing(v) }));
-        const playing = all.filter(({ v }) => !v.paused && !v.ended).sort((x, y) => !!y.a - !!x.a).slice(0, 12);
-        return all.filter((x) => x.i < 12 || playing.includes(x) || (isolated && isolated.target === x.v)).map(({ v, i, a }) => {
+        const playing = all.filter((x) => x.active).sort((x, y) => !!y.a - !!x.a).slice(0, 12);
+        hasPlayingVideo = playing.length > 0;
+        if (checkpoint && (list.length !== 1 || list[0] !== checkpoint.video)) clearPlace();
+        const videos = all.filter((x) => x.i < 12 || playing.includes(x) || (isolated && isolated.target === x.v)).map(({ v, i, a, active }) => {
           const r = v.getBoundingClientRect();
           return { i, x: r.left, y: r.top, w: r.width, h: r.height, vw: v.videoWidth, vh: v.videoHeight,
-                   playing: !v.paused && !v.ended && v.readyState >= 2, ended: v.ended, muted: v.muted || v.volume === 0,
+                   playing: active && v.readyState >= 2, ended: v.ended, muted: v.muted || v.volume === 0,
                    loop: v.loop, autoplay: v.autoplay, controls: v.controls, user: started.has(v), a, au: voiced(v), link: inLink(v), nopip: !!v.disablePictureInPicture, drm: !!(v.mediaKeys || v.webkitKeys), fit: getComputedStyle(v).objectFit || 'contain',
                    t: v.currentTime || 0, d: isFinite(v.duration) ? v.duration : -1 };
         });
+        return { videos, sound };
       };
       // A video or audio on the page playing with its sound on.
-      const loud = (m) => !m.paused && !m.ended && !m.muted && m.volume > 0;
-      const sounding = () => Array.from(document.querySelectorAll('video, audio')).some(loud);
+      const loud = (m, active = !m.paused && !m.ended) => active && !m.muted && m.volume > 0;
       // The watch's ticks run only while a video plays on a page that's seen: paused or out of sight, events say it all.
       const tick = () => {
-        const on = watching && document.visibilityState === 'visible' && list.some((v) => !v.paused && !v.ended);
+        const on = !away && watching && document.visibilityState === 'visible' && hasPlayingVideo;
         if (on === (ticking !== 0)) return;
         clearInterval(ticking);
         ticking = on ? setInterval(() => report(true), 250) : 0;
       };
-      const report = (always) => {
-        const videos = describe();
+      // A feed can pause several players and then insert the next. Look once before the
+      // next report, even if a mini player tick comes before the pause timer (#1019).
+      let checkPlayers = false;
+      // Discovery and the report it triggers run in the same turn. Read even a long feed just once.
+      const readMedia = () => Array.from(document.querySelectorAll('video, audio'));
+      const report = (always, media, players) => {
+        if (away) return;
+        media ??= readMedia();
+        if (checkPlayers) {
+          checkPlayers = false;
+          players = new Map();
+          findPlayers(media, players);
+        }
+        const { videos, sound } = describe(media, players);
         tick();
         const pip = !!document.pictureInPictureElement || list.some((v) => v.webkitPresentationMode === 'picture-in-picture');
         const fs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-        // The document's own: a shadow root's is left to WebKit's word, as one not found yet would be.
-        const sound = sounding();
         // Nothing to say on a page with no video or sound, however it resizes.
         const key = videos.length === 0 && !pip && !fs && !sound ? '[]'
           : JSON.stringify(videos.map((v) => [v.i, v.x | 0, v.y | 0, v.w | 0, v.h | 0, v.vw, v.vh, v.playing, v.ended, v.muted, v.user, v.au])) + pip + fs + sound + innerWidth + 'x' + innerHeight;
@@ -95,7 +129,7 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
         post({ id, main, vw: innerWidth, vh: innerHeight, videos, pip, fs, sound });
       };
       // While the mini player watches, every change reaches it: its card shows the time, which the page's key leaves out.
-      const soon = () => { if (!timer) timer = setTimeout(() => { timer = 0; report(watching); }, 150); };
+      const soon = () => { if (!away && !timer) timer = setTimeout(() => { timer = 0; report(watching); }, 150); };
       const sought = () => { if (watching) soon(); };
       const listen = (root) => {
         root.addEventListener('play', engage, true);
@@ -110,34 +144,60 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
       listen(document);
       // A video's events never leave its shadow root. The page is searched for such roots when it's heard and nothing
       // known in it is, and as a video in one stops: the next may be in a new one.
-      const look = () => {
+      const findPlayers = (media, players) => {
         // A clip with no sound track, left unmuted, isn't what's heard.
         const audible = (m) => loud(m) && (m.localName === 'audio' || voiced(m));
-        if (trees().some((r) => Array.from(r.querySelectorAll('video, audio')).some(audible))) return false;
+        // Keep each root's videos only for this report. A feed can replace them before the next one.
+        for (const root of trees()) {
+          const items = root === document ? media : Array.from(root.querySelectorAll('video, audio'));
+          if (root !== document) players.set(root, items.filter((m) => m.localName === 'video'));
+          if (items.some(audible)) return false;
+        }
         const found = [];
         const search = (root) => root.querySelectorAll('*').forEach((e) => {
-          if (!e.shadowRoot) return;
-          if (!roots.includes(e.shadowRoot) && e.shadowRoot.querySelector('video')) found.push(e.shadowRoot);
-          search(e.shadowRoot);
+          const shadow = e.shadowRoot;
+          if (!shadow) return;
+          if (!players.has(shadow)) {
+            const videos = Array.from(shadow.querySelectorAll('video'));
+            if (videos.length) {
+              players.set(shadow, videos);
+              found.push(shadow);
+            }
+          }
+          search(shadow);
         });
         search(document);
-        if (!found.length) return false;
         for (const root of found) {
           roots.push(root);
           listen(root);
           root.addEventListener('pause', stopped, true);
-          root.querySelectorAll('video').forEach((v) => { if (!v.paused) noteStart(v); });
+          players.get(root).forEach((v) => { if (!v.paused) noteStart(v); });
         }
-        report(false);
-        return true;
+        return found.length > 0;
       };
-      const stopped = (e) => { if (heard.has(e.target)) look(); };
-      addEventListener('scroll', () => { if (list.some((v) => !v.paused)) soon(); }, { capture: true, passive: true });
+      const stopped = (e) => { if (heard.has(e.target)) checkPlayers = true; };
+      addEventListener('scroll', () => { if (hasPlayingVideo) soon(); }, { capture: true, passive: true });
       addEventListener('resize', soon);
       document.addEventListener('visibilitychange', () => { if (watching) report(true); });
       document.addEventListener('fullscreenchange', soon);
       document.addEventListener('webkitfullscreenchange', soon);
-      addEventListener('pagehide', () => { last = '[]'; post({ id, main, vw: innerWidth, vh: innerHeight, videos: [], gone: true }); });
+      // The page cache keeps this script alive. Never put a departed frame back in the
+      // player with an old timer, and take a fresh reading when Back brings it back.
+      addEventListener('pagehide', (event) => {
+        if (!event.isTrusted) return;
+        away = true;
+        checkpoint = null;
+        clearTimeout(timer);
+        timer = 0;
+        tick();
+        last = '[]';
+        post({ id, main, vw: innerWidth, vh: innerHeight, videos: [], gone: true });
+      });
+      addEventListener('pageshow', (event) => {
+        if (!event.isTrusted || !away) return;
+        away = false;
+        report(watching);
+      });
       const finite = (v) => v && isFinite(v.duration);
       const mark = 'data-zigzag-mini';
       const css = `:not([${mark}]) { visibility: hidden !important; }
@@ -193,9 +253,49 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
         isolated = { target, marked, styles, controls };
         return true;
       };
+      // Only keep a place for a single video the user started. Never rescan a feed
+      // or wake the mini player on timeupdate. The page and source stay in memory.
+      let checkpoint = null;
+      const clearPlace = () => {
+        if (checkpoint) post({ id, place: false });
+        checkpoint = null;
+      };
+      const eligible = v => !v.loop && !v.srcObject && !v.mediaKeys && !v.webkitKeys &&
+        Number.isFinite(v.duration) && v.duration > 0 && /^https?:[/][/]/.test(v.currentSrc);
+      if (main) {
+        document.addEventListener('timeupdate', ({ target: v }) => {
+          if (away || list.length !== 1 || list[0] !== v || !started.has(v)) return;
+          const now = performance.now();
+          if (checkpoint && now - checkpoint.at < 5000) return;
+          if (v.paused || v.ended || v.seeking || !eligible(v) || v.currentTime < 5 ||
+              v.duration - v.currentTime < 5 || started.get(v) !== v.currentSrc ||
+              location.href.length > 8192 || !/^https?:[/][/]/.test(location.href)) return clearPlace();
+          checkpoint = { at: now, video: v };
+          post({ id, place: true, page: location.href, source: v.currentSrc, time: v.currentTime, duration: v.duration });
+        }, true);
+        for (const event of ['pause', 'ended', 'emptied', 'seeking', 'loadstart']) {
+          document.addEventListener(event, e => { if (checkpoint?.video === e.target) clearPlace(); }, true);
+        }
+      }
       window.__zigzagVideos = {
+        // Once, when the automatic reload finishes. Leave late players and a site's own resume alone.
+        restorePlace(page, source, time, duration) {
+          if (!main || away || pressed || location.href !== page) return;
+          const videos = document.querySelectorAll('video');
+          if (videos.length !== 1) return;
+          const v = videos[0];
+          if (!eligible(v) || v.currentSrc !== source || v.duration !== duration || v.seeking ||
+              v.currentTime !== 0 || v.ended || v.readyState < 1) return;
+          try { v.currentTime = time; } catch {}
+        },
         report: () => { report(true); return true; },
-        look,
+        look: () => {
+          const media = readMedia(), players = new Map();
+          if (!findPlayers(media, players)) return false;
+          checkPlayers = false;
+          report(false, media, players);
+          return true;
+        },
         watch: (on) => { watching = on; if (on) report(true); else tick(); return true; },
         toggle: (i) => {
           const v = list[i];
@@ -272,11 +372,34 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
         var playsSound: Bool
     }
 
+    struct PlaybackPlace {
+        let page: String
+        let source: String
+        let time: Double
+        let duration: Double
+
+        @MainActor func restore(in webView: WKWebView) {
+            guard webView.url?.absoluteString == page else { return }
+            webView.runOwnScript("window.__zigzagVideos?.restorePlace(page, source, time, duration)",
+                                 asFunction: true, arguments: ["page": page, "source": source, "time": time, "duration": duration])
+        }
+    }
+
+    func playbackPlace(in webView: WKWebView) -> PlaybackPlace? {
+        guard let entry = entries[ObjectIdentifier(webView)], entry.webView === webView,
+              let place = entry.place, place.page == webView.url?.absoluteString else { return nil }
+        return place
+    }
+
     private struct Entry {
+        var place: PlaybackPlace?
+        var mainID: String?
         weak var webView: WKWebView?
         var frames: [String: Frame] = [:]
         /// When it last said anything.
         var reportedAt: Date?
+        /// Whether a video here was last said to be in Picture in Picture, for enter/exit transitions.
+        var pictureInPicture = false
     }
     private var entries: [ObjectIdentifier: Entry] = [:]
     /// A page said something new about its videos.
@@ -333,20 +456,6 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
         isFloating(webView) || isFullScreen(webView)
     }
 
-    /// WebKit finished ending the page's out-of-window presentation: its frames' earlier reports no longer count
-    /// as presenting until the page's next report catches up.
-    func presentationEnded(in webView: WKWebView) {
-        let key = ObjectIdentifier(webView)
-        guard var entry = entries[key], entry.webView === webView else { return }
-        entry.frames = entry.frames.mapValues { reported in
-            var frame = reported
-            frame.pictureInPicture = false
-            frame.fullScreen = false
-            return frame
-        }
-        entries[key] = entry
-    }
-
     /// WebKit hears the page: with no video known in it that has sound playing, its frames look for one inside web
     /// components, whose events never reach their document.
     func look(in webView: WKWebView) {
@@ -356,7 +465,7 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
         for frame in CaptureSound.shared.playingFrames(in: webView) { webView.runOwnScript(source, in: frame) }
     }
 
-    /// The page's process ended: its frames never say they're gone.
+    /// A closed page or a process that stopped may never say its frames are gone.
     func forget(_ webView: WKWebView) {
         guard entries.removeValue(forKey: ObjectIdentifier(webView)) != nil else { return }
         reported.send(webView)
@@ -370,6 +479,22 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
         let key = ObjectIdentifier(webView)
         var entry = entries[key].flatMap { $0.webView === webView ? $0 : nil } ?? Entry(webView: webView)
         let isMain = message.frameInfo.isMainFrame
+        if let save = body["place"] as? Bool {
+            guard isMain, id == entry.mainID else { return }
+            entry.place = nil
+            if save, let page = body["page"] as? String, page.utf8.count <= 8192, page == webView.url?.absoluteString,
+               let source = body["source"] as? String, source.utf8.count <= 8192,
+               let time = body["time"] as? Double, let duration = body["duration"] as? Double,
+               duration.isFinite, time >= 5, duration - time >= 5 {
+                entry.place = PlaybackPlace(page: page, source: source, time: time, duration: duration)
+            }
+            entries[key] = entry
+            return
+        }
+        if isMain {
+            if entry.mainID != id || body["gone"] as? Bool == true { entry.place = nil }
+            entry.mainID = body["gone"] as? Bool == true ? nil : id
+        }
         if body["gone"] as? Bool == true {
             // A page going away takes its frames with it.
             if isMain { entry.frames = [:] } else { entry.frames[id] = nil }
@@ -383,6 +508,12 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
         // Many ad frames come and go; the newest few dozen are plenty.
         if entry.frames.count > 32, let drop = entry.frames.values.first(where: { !$0.isMain && $0.videos.isEmpty && !$0.playsSound }) { entry.frames[drop.id] = nil }
         entry.reportedAt = Date()
+        let inPictureInPicture = entry.frames.values.contains { $0.pictureInPicture } || (isMain && body["pip"] as? Bool == true)
+        if inPictureInPicture != entry.pictureInPicture {
+            entry.pictureInPicture = inPictureInPicture
+            DebugRecording.record(inPictureInPicture ? .pictureInPictureEntered : .pictureInPictureExited,
+                                 site: webView.url?.host(), isPrivate: !webView.configuration.websiteDataStore.isPersistent)
+        }
         entries[key] = entry
         // A video gone into Picture in Picture, by the page's own button or WebKit's: its window floats (#210).
         if body["pip"] as? Bool == true { PictureInPicture.floatSoon() }
@@ -622,11 +753,14 @@ final class CaptureSound: NSObject, WKScriptMessageHandler {
         return false;
       };
       // Every video and audio of the frame: in its document, in a shadow root, or only played.
-      const media = (body) => {
-        Array.prototype.forEach.call(call(query, document, 'video, audio'), body);
-        each(roots, (r) => Array.prototype.forEach.call(call(queryIn, r, 'video, audio'), body));
+      const media = (body, enough) => {
         each(played, body);
+        if (enough && enough()) return;
+        const untracked = (m) => { if (!call(has, seen, m)) body(m); };
+        Array.prototype.forEach.call(call(query, document, 'video, audio'), untracked);
+        each(roots, (r) => Array.prototype.forEach.call(call(queryIn, r, 'video, audio'), untracked));
       };
+      let hasCaptured = false;
       const heardNow = () => {
         let capture = false, other = false;
         each(contexts, (c) => {
@@ -641,7 +775,9 @@ final class CaptureSound: NSObject, WKScriptMessageHandler {
           if (m.paused || m.ended || m.muted || !(m.volume > 0)) return;
           if (m.srcObject && isCapture(m.srcObject)) capture = true; else other = true;
         };
-        media(heard);
+        // An audible clip we saw play already settles this, even on a long feed (#1019).
+        // After capture, visit every element to keep its stream and tracks alive together.
+        media(heard, () => other && !hasCaptured);
         if (capture && !other && unseenFrame()) other = true;
         return other ? 'other' : capture ? 'capture' : '';
       };
@@ -728,6 +864,7 @@ final class CaptureSound: NSObject, WKScriptMessageHandler {
         });
       };
       const take = (stream) => {
+        hasCaptured = true;
         try {
           const tracks = stream.getTracks();
           for (const t of tracks) call(add, captured, t);
