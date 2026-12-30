@@ -515,6 +515,8 @@
 - Use Look Up on an HTTP or HTTPS link → a preview opens beside the link by default. Text lookups still use the system dictionary. If WebKit cannot provide the preview hooks, its usual behavior remains available.
   Test: WebKitPrivateAPITests.onlyWebLinkLookupsArePreviewed
   Test: WebKitPrivateAPITests.previewRequiresIndicatorCleanup
+- Force click a link to preview it → releasing the trackpad leaves the original page in place, even on a site that follows links with its own script (#1086). The next click works as usual.
+  Test: InPageMiniHostTests.lookingUpALinkDoesNotAlsoFollowIt
 - Settings › Zigzag Mini → choose a popover, an in-page Mini or a separate window. Each remembers whether a click opens a tab or interacts with the page. Shift-click keeps its own setting.
   Test: InPageMiniPolicyTests.lookUpRemembersClicksSeparatelyFromShiftClick
   Test: InPageMiniHostTests.onlyClickToOpenMovesTheLivePage
@@ -973,7 +975,7 @@
   Test: MiniWindowTests.oneBackAfterARestartStartsNoSoundOnItsOwn
 - A sleeping tab woken, or one restored after a relaunch → its page is the site's page now, not a copy kept from before.
   Test: UnloadedTabTests.aRestoredPageIsTheSitesPageNowNotWebKitsOldCopy
-- A sleeping tab woken, one restored after a relaunch, or a duplicated one, then Back or Forward, by button, menu or swipe, to a route of its page that WebKit no longer tells the page about (reddit) → if the page has drawn nothing for it within a second, the route is loaded from the site, with the history kept; a swipe's picture of it stays until that load has drawn. A page that draws the route itself, and a step to a heading of the same page, load nothing.
+- A sleeping tab woken, one restored after a relaunch, or a duplicated one, then Back or Forward, by button, menu or swipe, to a route of its page that WebKit no longer tells the page about (reddit) → if the page has drawn nothing for it within a second, the route is loaded from the site, with the history kept; a swipe's picture of it stays until that load has drawn. No reload is needed if the page draws the route, jumps to a heading or seeks to a chapter, including in a web component or a same-origin child frame.
   Test: UnloadedTabTests.backInARestoredTabLoadsARouteThePageNeverDraws
 
 ## Locking the screen
@@ -1047,7 +1049,7 @@
   Test: NowPlayingTests.aPressThatIsntAClickPlaysATabPausedFromItsCard
 - Reload a page paused from its card, or open another in its tab, while you're on the tab → the new page plays as any other.
   Test: NowPlayingTests.anotherPageInATabPausedFromItsCardPlays
-- A page whose only sound is its own camera or microphone (recording, a level meter, playing itself back), even run through Web Audio, while it uses the device → no Now Playing card, and its video doesn't follow into the mini player; its row keeps the speaker WebKit gives it, so a page playing the microphone back can be muted. A file, a game's sound, a call's remote audio or any sound in another frame beside it keeps the card, and so does a page that only says so.
+- A page whose only sound is its own camera or microphone (recording, a level meter, playing itself back), even run through Web Audio, while it uses the device → no Now Playing card, and its video doesn't follow into the mini player; only the capture indicator shows. Mute stays in the tab menu and a muted tab keeps its unmute button. A file, a game's sound, a call's remote audio or any sound in another frame beside it keeps the card, and so does a page that only says so.
   Test: NowPlayingCaptureTests.aPagePlayingOnlyItsCaptureGetsNoCard
   Test: NowPlayingCaptureTests.aMicrophoneIsKnownAfterACollection
   Test: NowPlayingCaptureTests.realSoundAndACallsAudioKeepTheirCard

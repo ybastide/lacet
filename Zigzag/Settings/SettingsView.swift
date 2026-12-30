@@ -2035,6 +2035,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     /// Floating or in the sidebar: the mini player's dock button, its row's and a drop choose the same (#711).
     private lazy var miniPlayerPlace = DropdownButton()
     private lazy var suggestionsToggle = Toggle()
+    private lazy var sidebarAppearance = DropdownButton()
+    private var sidebarAppearanceToken: SignalToken?
     private lazy var borderlessToggle = Toggle()
     private lazy var addressPlaceMenu = DropdownButton()
     private lazy var addressWidth = DropdownButton()
@@ -2057,6 +2059,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     private lazy var linkStatusToggle = Toggle()
     private lazy var shortFloatingToggle = Toggle()
     private lazy var bookmarksBarToggle = Toggle()
+    private lazy var bookmarkIconsToggle = Toggle()
+    private var bookmarkIconsRow: FormRow?
     #if DEBUG
     var debugEdgeSidebarToggle: Toggle { edgeSidebarToggle }
     var debugSpaceNamesToggle: Toggle { spaceNamesToggle }
@@ -2474,6 +2478,21 @@ final class SettingsView: NSView, NSTextFieldDelegate {
 
     /// Appearance.
     private func buildAppearance() {
+        sidebarAppearance.options = SidebarAppearance.allCases.map { mode in
+            switch mode {
+            case .perSpace: DropdownButton.Option(title: String(localized: "Per Space", comment: "Sidebar appearance choice that keeps each space’s own shade."))
+            case .system: DropdownButton.Option(title: String(localized: "System", comment: "Sidebar appearance follows the Mac."))
+            case .light: DropdownButton.Option(title: String(localized: "Light", comment: "Light sidebar appearance."))
+            case .dark: DropdownButton.Option(title: String(localized: "Dark", comment: "Dark sidebar appearance."))
+            }
+        }
+        sidebarAppearance.selectedIndex = SidebarAppearance.current.menuIndex
+        sidebarAppearance.onSelect = { index in SidebarAppearance.choose(SidebarAppearance.allCases[index]) }
+        sidebarAppearanceToken = SidebarAppearance.changed.observe { [weak self] in self?.sidebarAppearance.selectedIndex = SidebarAppearance.current.menuIndex }
+        windowLookGroup.add(FormRow(title: String(localized: "Sidebar appearance", comment: "A setting in Settings › Appearance."),
+                                    detail: String(localized: "System follows your Mac’s light or dark appearance. Per Space uses the shade saved in each space.", comment: "Explanation under Sidebar appearance in Settings."),
+                                    control: sidebarAppearance))
+
         borderlessToggle.onChange = { on in BrowserRootView.isBorderless = on }
         windowLookGroup.add(FormRow(title: String(localized: "Borderless page", comment: "A setting in Settings › Appearance."),
                                     detail: String(localized: "The page meets the window’s edges instead of floating inside it. Hold ⌥⌘ and drag anywhere on the page to move the window.", comment: "Explanation under “Borderless page” in Settings › Appearance. ⌥⌘ are the Option and Command keys."),
@@ -2481,13 +2500,19 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         bookmarksBarToggle.onChange = { on in BookmarksBar.isShown = on }
         // The Bookmarks menu turns it on and off too, with Settings open.
         bookmarksBarToken = NotificationCenter.default.addObserver(forName: BookmarksBar.shownChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.bookmarksBarToggle.isOn = BookmarksBar.isShown }
+            MainActor.assumeIsolated { self?.refreshBookmarksBar() }
         }
         let bookmarksRow = FormRow(title: String(localized: "Bookmarks bar", comment: "A setting in Settings › Appearance: the row of bookmarks over the page."),
                                    detail: String(localized: "Shows the bookmarks in your Bookmarks Bar in a row over the page. Bookmarks › Show Bookmarks Bar does the same.", comment: "Explanation under “Bookmarks bar” in Settings › Appearance."),
                                    control: bookmarksBarToggle)
         bookmarksRow.keywords = String(localized: "bookmarks bar toolbar favorites row saved", comment: "Words that find the Bookmarks bar setting with Find a setting in Settings. Not shown.") + " 书签栏"
         windowLookGroup.add(bookmarksRow)
+        bookmarkIconsToggle.onChange = { BookmarksBar.iconsOnly = $0 }
+        let iconsRow = FormRow(title: String(localized: "Show bookmark icons only", comment: "A setting in Appearance that hides bookmark names on the bar. Folder names stay visible."),
+                               control: bookmarkIconsToggle)
+        bookmarkIconsRow = iconsRow
+        windowLookGroup.add(iconsRow)
+        refreshBookmarksBar()
         emptySearchToggle.onChange = { on in EmptyPageOptions.showsSearch = on }
         let emptySearchRow = FormRow(title: String(localized: "Search on the empty page", comment: "A setting in Settings › Appearance: a search field and the favorites on the page a space shows when no tab is open."),
                                      detail: String(localized: "With no tab open, the page has a search field and your favorites.", comment: "Explanation under “Search on the empty page” in Settings › Appearance."),
@@ -6104,6 +6129,16 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         needsLayout = true
     }
 
+    private func refreshBookmarksBar() {
+        let shown = BookmarksBar.isShown
+        bookmarksBarToggle.isOn = shown
+        bookmarkIconsToggle.isOn = BookmarksBar.iconsOnly
+        guard let bookmarkIconsRow, bookmarkIconsRow.isAvailable != shown else { return }
+        bookmarkIconsRow.isAvailable = shown
+        laidOutWidth = -1
+        needsLayout = true
+    }
+
     /// Address bar width is for the bar above the page: not there with the address in the sidebar.
     private func refreshAddressWidth() {
         let shown = BrowserRootView.addressBarPlace != .off
@@ -6218,10 +6253,11 @@ final class SettingsView: NSView, NSTextFieldDelegate {
             for (source, toggle) in sourceToggles { toggle.isOn = sources[source] }
         }
         if isBuilt(.appearance) {
+            sidebarAppearance.selectedIndex = SidebarAppearance.current.menuIndex
             borderlessToggle.isOn = BrowserRootView.isBorderless
             addressPlaceMenu.selectedIndex = BrowserRootView.addressBarPlace.menuIndex
             linkStatusToggle.isOn = LinkStatusController.showsOnHover
-            bookmarksBarToggle.isOn = BookmarksBar.isShown
+            refreshBookmarksBar()
             emptySearchToggle.isOn = EmptyPageOptions.showsSearch
             addressShows.selectedIndex = AddressOptions.showsFull ? 1 : 0
             addressWidth.selectedIndex = AddressOptions.isWide ? 1 : 0
