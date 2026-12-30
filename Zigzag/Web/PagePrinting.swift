@@ -14,6 +14,23 @@ import WebKit
         return info
     }
 
+    /// As a print starts and ends, WebKit calls `displayIfNeeded` on the page's view from its print thread. That can draw
+    /// the views around the page there too, which stops the app. Set on `WKWebView` to reach Quick Look's as well.
+    nonisolated static func keepDrawingOnMainThread() {
+        typealias Display = @convention(c) (NSView, Selector) -> Void
+        let selector = #selector(NSView.displayIfNeeded as (NSView) -> () -> Void)
+        guard let method = class_getInstanceMethod(WKWebView.self, selector) else { return }
+        let original = unsafeBitCast(method_getImplementation(method), to: Display.self)
+        let block: @convention(block) (NSView) -> Void = { view in
+            if Thread.isMainThread {
+                original(view, selector)
+            } else {
+                DispatchQueue.main.async { view.displayIfNeeded() }
+            }
+        }
+        class_replaceMethod(WKWebView.self, selector, imp_implementationWithBlock(block), method_getTypeEncoding(method))
+    }
+
     /// One print at a time per window: a page asking again while its panel is up waits for nothing.
     private static var printing: Set<ObjectIdentifier> = []
     /// When each page's last print sheet closed, so a page that calls print() again straight away (some do, in a
