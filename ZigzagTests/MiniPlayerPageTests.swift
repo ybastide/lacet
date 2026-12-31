@@ -71,6 +71,44 @@ struct MiniPlayerPageTests {
         try await script("return getComputedStyle(document.querySelector('\(selector)'), '\(pseudo)' || null).visibility", in: webView) as? String ?? ""
     }
 
+    @Test func reattachingAPlayerReportsEachSeekOnce() async throws {
+        let page = await load("<div id='player'></div>")
+        let seeks = try await script("""
+        const player = document.getElementById('player');
+        const video = document.createElement('video');
+        player.attachShadow({ mode: 'open' }).append(video);
+        let seeks = 0;
+        window.__zigzagSteps = { step: { sought: e => { if (e.target === video) seeks++; } } };
+        for (let i = 0; i < 3; i++) {
+          window.__zigzagVideos.look();
+          video.dispatchEvent(new Event('seeking'));
+          player.remove();
+          window.__zigzagVideos.report();
+          document.body.append(player);
+        }
+        return seeks;
+        """, in: page) as? Int
+        #expect(seeks == 3)
+    }
+
+    @Test func forgettingOnePageLeavesOtherVideoReportsAlone() async throws {
+        let receiver = PageVideos()
+        let first = await load("<video></video>")
+        let second = await load("<video></video><video></video>")
+        for page in [first, second] {
+            page.configuration.userContentController.add(receiver, contentWorld: .defaultClient, name: PageVideos.messageName)
+            try await script("window.__zigzagVideos.report()", in: page)
+            for _ in 0..<100 where receiver.reportedAt(in: page) == nil { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        try #require(receiver.frames(in: first).first?.videos.count == 1)
+        let other = try #require(receiver.reportedAt(in: second))
+        receiver.forget(first)
+        #expect(receiver.frames(in: first).isEmpty)
+        #expect(receiver.reportedAt(in: first) == nil)
+        #expect(receiver.frames(in: second).first?.videos.count == 2)
+        #expect(receiver.reportedAt(in: second) == other)
+    }
+
     @Test func onlyTheVideoShowsAndThePageComesBackExactly() async throws {
         let webView = await load(Self.page)
         let before = try await script("return document.documentElement.outerHTML", in: webView) as? String

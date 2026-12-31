@@ -429,24 +429,35 @@ enum RestoredRoutes {
         else setTimeout(() => { w.at = location.href; });
       });
       addEventListener('popstate', () => {
+        // A second history step can arrive before the first has drawn anything.
+        w.step?.stop?.();
         const page = (url) => url.split('#')[0];
         const step = w.step = { drawn: w.told === location.href || page(w.at) === page(location.href) };
         w.at = location.href;
         w.told = null;
         if (step.drawn) return;
         // Chapter links can move a player without changing the document or scrolling.
-        const sought = e => { if (e.isTrusted && e.target instanceof HTMLMediaElement) drawn(); };
+        step.sought = e => {
+          // A same-origin frame's player belongs to that frame's own realm.
+          const view = e.target.ownerDocument?.defaultView;
+          if (e.isTrusted && view && e.target instanceof view.HTMLMediaElement) drawn();
+        };
         const drawn = () => {
           step.drawn = true;
+          step.stop?.();
+        };
+        step.stop = () => {
+          step.stop = null;
           observer.disconnect();
           removeEventListener('scroll', drawn, true);
-          removeEventListener('seeking', sought, true);
+          removeEventListener('seeking', step.sought, true);
+          step.sought = null;
         };
         const observer = new MutationObserver(drawn);
         if (document.body) observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
         observer.observe(document.documentElement, { attributes: true });
         addEventListener('scroll', drawn, true);
-        addEventListener('seeking', sought, true);
+        addEventListener('seeking', step.sought, true);
       }, true);
     })();
     """
@@ -457,10 +468,23 @@ enum RestoredRoutes {
     if (!w) return false;
     const pause = (ms) => new Promise((done) => setTimeout(done, ms));
     // WebKit reports the step before the page's popstate.
-    if (w.at !== location.href) await Promise.race([new Promise((done) => addEventListener('popstate', done, { once: true })), pause(wait)]);
+    if (w.at !== location.href) {
+      const address = location.href;
+      const arrived = await new Promise((done) => {
+        const finish = (event) => {
+          clearTimeout(timer);
+          removeEventListener('popstate', finish);
+          done(!!event);
+        };
+        const timer = setTimeout(finish, wait);
+        addEventListener('popstate', finish);
+      });
+      if (!arrived || w.at !== address || location.href !== address) return false;
+    }
     const step = w.step;
     if (!step) return false;
     if (!step.drawn) await pause(wait);
+    step.stop?.();
     return w.step === step && !step.drawn;
     """
 }

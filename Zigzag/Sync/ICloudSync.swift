@@ -1436,7 +1436,7 @@ enum SyncedPreferenceEffects {
         Effect(keys: [SidebarClosedForm.defaultsKey]) { _, _ in post(BrowserRootView.closedFormChanged); post(BrowserRootView.closedFormChosen) },
         Effect(keys: [SidebarView.pinnedTilesKey]) { _, _ in post(SidebarView.pinnedTilesChanged) },
         Effect(keys: [SidebarView.privatePinsKey]) { _, _ in post(SidebarView.privatePinsChanged) },
-        Effect(keys: [BookmarksBar.key]) { _, _ in post(BookmarksBar.shownChanged) },
+        Effect(keys: [BookmarksBar.key, BookmarksBar.iconsOnlyKey]) { _, _ in post(BookmarksBar.shownChanged) },
         Effect(keys: ["LargeSpaceNames", SpaceHeaderView.shownKey]) { _, _ in post(SpaceHeaderView.styleChanged) },
         Effect(keys: [TabListOptions.labelKey, TabListOptions.newTabKey]) { _, _ in post(TabListOptions.changed) },
         Effect(keys: [AddressOptions.fullKey, AddressOptions.wideKey, AddressOptions.starKey]) { _, _ in post(AddressOptions.changed) },
@@ -1449,6 +1449,7 @@ enum SyncedPreferenceEffects {
             EdgeSidebar.shared.setOn(EdgeSidebar.isOn)
             EdgeSidebar.shared.setOnlyOnItsSpace(EdgeSidebar.isOnlyOnItsSpace)
         },
+        Effect(keys: [SidebarAppearance.key]) { _, _ in SidebarAppearance.reload() },
         Effect(keys: [AppIconTint.defaultsKey]) { _, _ in AppIconTint.shared.refresh() },
         Effect(keys: ["WindowsShareTabs"]) { _, _ in WindowManager.shared.tabSharingChanged() },
         Effect(keys: ["FullScreenFills", "FullScreenPageSites", "FullScreenScreenSites"]) { _, _ in PageFullScreen.changed.send() },
