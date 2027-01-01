@@ -171,6 +171,18 @@
 - Tabs label, New Tab row (specs/tabs.md), Address shows, Address bar width and Star in the address (specs/address-bar.md) → each starts as Zigzag has always been, changes every window at once, turns up in Find a setting, and travels with Settings in iCloud sync and backups.
   Test: AddressOptionsTests.theChoicesTravelAndStartAsTheyWere
   Test: TabListOptionsTests.theChoicesTravelAndStartOn
+- With Address bar above the page on, the grip can collapse the bar. The switches keep their values while the bar
+  is collapsed. Changing Hide automatically brings it back. Turning Address bar above the page off keeps the
+  address in the sidebar until you turn it on again.
+  Test: TopBarTests.settingsAddressPlaceRestoresAndClearsTheCollapsedBar
+- While the Address bar above the page is collapsed, its windowed top-edge peek follows the same placement choice:
+  Always and Hide automatically offer it; Off does not. In full screen and The Whole Screen the native title bar or
+  menu bar is used instead.
+  Test: TopBarTests.topBarPeekIsOfferedOnlyForCollapsedInUseWindows
+  Test: TopBarTests.topBarPeekPullsTheCollapsedBarBackOut
+- Top bar size Full or Compact (specs/address-bar.md) → changes every window at once, the Settings control follows changes from elsewhere, the grip at the bar's bottom edge names the current size, and the choice travels with Settings in iCloud sync and backups.
+  Test: SettingsPageTests.topBarSizeSettingFollowsAndTravels
+  Test: TopBarTests.theGripIsASliderBetweenTwoSizes
 - Search on the empty page (specs/tabs.md) → off until turned on, turns up in Find a setting, and travels with Settings in iCloud sync and backups.
   Test: EmptyPageSearchTests.theChoiceTravelsAndStartsOff
 - When the sidebar is closed → Hide it or Fold it to icons: what ⌃S, View › Hide Sidebar and the sidebar's toggle close

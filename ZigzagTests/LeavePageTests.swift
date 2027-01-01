@@ -31,6 +31,19 @@ import WebKit
         case "/form": return LocalPageServer.Reply.html("""
             <!doctype html><title>draft</title><form method="post" action="/sent"><input name="word" value="hello"></form>
             """)
+        case "/form-draft": return LocalPageServer.Reply.html("""
+            <!doctype html><title>draft</title><form method="post" action="/sent"><input id="word" name="word" value=""></form>
+            <script>
+              const field = document.getElementById('word');
+              let dirty = false;
+              field.addEventListener('input', () => { dirty = true; });
+              addEventListener('beforeunload', event => {
+                if (!dirty) return;
+                event.preventDefault();
+                event.returnValue = '';
+              });
+            </script>
+            """)
         default: return LocalPageServer.Reply.html(page(asks: true))
         }
     }
@@ -118,6 +131,17 @@ import WebKit
 
     private func asking(_ controller: BrowserWindowController) -> Bool {
         PageDialogSheet.isShowing(in: controller.window)
+    }
+
+    /// Fills the form field on `/form-draft`, so the page has an unsaved change and its leave handler asks.
+    private func fillForm(_ tab: Tab, text: String) async throws {
+        let webView = try #require(tab.webView)
+        _ = try await webView.callAsyncJavaScript("""
+            const field = document.getElementById('word');
+            field.focus();
+            field.value = text;
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            """, arguments: ["text": text], contentWorld: .page)
     }
 
     /// A page that says nothing closes after `seconds` in `body`, not after two.
@@ -245,6 +269,22 @@ import WebKit
         time += 0.01
         #expect(leaving.pageCloses(page))
         #expect(said == [true, true])
+    }
+
+    /// WebKit can give up on the close while the question is still being presented.
+    @Test(arguments: [false, true])
+    func aCloseWhileAskingWaitsForTheAnswer(leave: Bool) {
+        let page = WKWebView()
+        var time: TimeInterval = 100
+        let leaving = LeaveAsk { time }
+        var said: [Bool] = []
+        leaving.ask { said.append($0) }
+        leaving.pageAsks()
+        time += 0.1
+        #expect(leaving.pageCloses(page))
+        #expect(said.isEmpty && leaving.isAsking && leaving.questionShows)
+        leaving.answered(leave)
+        #expect(said == [leave] && !leaving.isAsking)
     }
 
     /// After Stay, WebKit closes a page that's slow to hear it: that close isn't the page's own.
@@ -564,7 +604,7 @@ import WebKit
             }
             let picked: [SidebarItem] = [.tab(draft.id), .tab(other.id)]
             try await expectAsks("⌘W on picked rows") { controller.closeMarked(picked) }
-            try await expectAsks("⌫ on picked rows") { controller.listRemove(picked) }
+            try await expectAsks("⌘⌫ on picked rows") { controller.listDelete(picked) }
             try await expectAsks("Clear") { controller.listClearTabs() }
             try await expectAsks("Close Other Tabs") { controller.closeOtherTabs(nil) }
             try await expectAsks("Close Tabs Below") { controller.closeTabsBelow(nil) }
@@ -848,7 +888,7 @@ import WebKit
                 try await use([tabs[1]], in: manager)
                 manager.bookmarkTab(tabs[1], in: space)
                 let pin = try #require(tabs[1].bookmarkID)
-                for _ in 0..<2 { controller.listRemove([.bookmark(pin), .tab(tabs[2].id)]) }
+                for _ in 0..<2 { controller.listDelete([.bookmark(pin), .tab(tabs[2].id)]) }
                 #expect(!tabs[1].isClosed && !tabs[2].isClosed, "still deciding")
                 #expect(await until { tabs[1].isClosed && tabs[2].isClosed })
                 try await Task.sleep(for: .milliseconds(300))
@@ -1035,6 +1075,49 @@ import WebKit
         }
     }
 
+    @Test(arguments: [false, true])
+    func redoingRemovalAsksTheRestoredPage(originallyOpen: Bool) async throws {
+        try await inWindow(["/plain", "/draft"]) { controller, tabs in
+            let manager = controller.tabManager, undo = controller.sidebarUndo
+            if originallyOpen { try await use([tabs[1]], in: manager) }
+            manager.select(tabs[0])
+            manager.favoriteTab(tabs[1])
+            let id = try #require(tabs[1].bookmarkID)
+            if !originallyOpen { manager.close(tabs[1]) }
+            undo.removeAllActions()
+            controller.removeFavoriteWithUndo(id)
+            if originallyOpen {
+                try #require(await until { asking(controller) })
+                PageDialogSheet.debugConfirm()
+            }
+            try #require(await until { Library.shared.bookmark(id) == nil })
+            undo.undo()
+            if !originallyOpen { manager.openBookmark(try #require(Library.shared.bookmark(id))) }
+            let draft = try #require(manager.bookmarkTab(for: id))
+            manager.select(draft)
+            try #require(await until { draft.webView?.isLoading == false && draft.webView?.title == "draft" })
+            try await use([draft], in: manager)
+            manager.select(tabs[0])
+
+            let turn = undo.turn(redo: true)
+            undo.redo()
+            try #require(await until { asking(controller) || Library.shared.bookmark(id) == nil })
+            try #require(asking(controller))
+            PageDialogSheet.debugCancel()
+            try #require(await until { !asking(controller) })
+            #expect(undo.turn(redo: true) == turn)
+            #expect(manager.bookmarkTab(for: id) === draft)
+            #expect(Library.shared.bookmark(id) != nil)
+
+            try await use([draft], in: manager)
+            manager.select(tabs[0])
+            undo.redo()
+            try #require(await until { asking(controller) })
+            PageDialogSheet.debugConfirm()
+            #expect(await until { manager.bookmarkTab(for: id) == nil && Library.shared.bookmark(id) == nil })
+        }
+    }
+
     @Test func removingAnOpenPinnedPageOrFavoriteAsksAndStayKeepsIt() async throws {
         try await inWindow(["/plain", "/draft", "/letter"]) { controller, tabs in
             let manager = controller.tabManager
@@ -1183,7 +1266,7 @@ import WebKit
             try await use([tabs[1]], in: manager)
             manager.bookmarkTab(tabs[1], in: space)
             let pin = try #require(tabs[1].bookmarkID)
-            controller.listRemove([.bookmark(pin), .tab(tabs[2].id)])
+            controller.listDelete([.bookmark(pin), .tab(tabs[2].id)])
             #expect(await until { asking(controller) })
             PageDialogSheet.debugConfirm()
             #expect(await until { tabs[1].isClosed && tabs[2].isClosed })
@@ -1191,6 +1274,63 @@ import WebKit
             controller.sidebarUndo.undo()
             #expect(manager.bookmarkTab(for: pin) != nil)
             #expect(manager.currentTabs.count == 2)
+        }
+    }
+
+    @Test func deletingPickedRowsDoesNotCloseAPinOpenedDuringTheQuestion() async throws {
+        try await inWindow(["/plain", "/draft"]) { controller, tabs in
+            let manager = controller.tabManager
+            let url = try #require(tabs[0].url)
+            let pin = try #require(Library.shared.addBookmark(url: url, title: "Pin", to: space))
+            try await use([tabs[1]], in: manager)
+            controller.listDelete([.bookmark(pin.id), .tab(tabs[1].id)])
+            try #require(await until { asking(controller) })
+            let opened = manager.pageTab(for: pin)
+            let draft = try #require(tabs[1].webView)
+            PageDialogSheet.debugConfirm()
+            try #require(await until { !asking(controller) })
+            _ = try await draft.evaluateJavaScript("document.readyState")
+            #expect(manager.bookmarkTab(for: pin.id) === opened)
+            #expect(Library.shared.bookmark(pin.id) != nil)
+            #expect(!tabs[1].isClosed)
+        }
+    }
+
+    @Test func redoingMixedRemovalKeepsBothPagesAndRedoOnStay() async throws {
+        try await inWindow(["/plain", "/plain", "/draft"]) { controller, tabs in
+            let manager = controller.tabManager, undo = controller.sidebarUndo
+            try await use([tabs[2]], in: manager)
+            manager.bookmarkTab(tabs[1], in: space)
+            let pin = try #require(tabs[1].bookmarkID)
+            controller.listDelete([.bookmark(pin), .tab(tabs[2].id)])
+            try #require(await until { asking(controller) })
+            PageDialogSheet.debugConfirm()
+            try #require(await until { tabs[1].isClosed && tabs[2].isClosed })
+            undo.undo()
+            let pinned = try #require(manager.bookmarkTab(for: pin))
+            let draft = try #require(manager.tabNow(tabs[2].id))
+            manager.select(draft)
+            try #require(await until { draft.webView?.isLoading == false && draft.webView?.title == "draft" })
+            try await use([draft], in: manager)
+            manager.select(tabs[0])
+
+            let turn = undo.turn(redo: true)
+            undo.redo()
+            try #require(await until { asking(controller) })
+            #expect(manager.bookmarkTab(for: pin) === pinned)
+            PageDialogSheet.debugCancel()
+            try #require(await until { !asking(controller) })
+            #expect(manager.bookmarkTab(for: pin) === pinned)
+            #expect(Library.shared.bookmark(pin) != nil)
+            #expect(manager.tab(with: draft.id) === draft)
+            try #require(undo.canRedo && undo.turn(redo: true) == turn)
+
+            try await use([draft], in: manager)
+            manager.select(tabs[0])
+            undo.redo()
+            try #require(await until { asking(controller) })
+            PageDialogSheet.debugConfirm()
+            #expect(await until { pinned.isClosed && draft.isClosed && Library.shared.bookmark(pin) == nil })
         }
     }
 
@@ -2166,5 +2306,52 @@ import WebKit
         #expect(await until { PageDialogSheet.isShowing(in: window) })
         PageDialogSheet.debugConfirm()
         #expect(await until { forms.count == 2 })
+    }
+
+    /// ⌘⌫ on a pinned page whose form is filled but not sent and a regular tab asks before either closes; Stay keeps
+    /// both. Redo asks again after editing the restored form since Undo, and Stay keeps the restored page and card.
+    @Test func commandDeleteWithAFilledPinnedFormAndTabAsksAndRedoAsksAgain() async throws {
+        try await inWindow(["/plain", "/form-draft", "/plain"]) { controller, tabs in
+            let manager = controller.tabManager
+            let draft = tabs[1], other = tabs[2]
+            try await use([draft], in: manager)
+            try await fillForm(draft, text: "unsaved first draft")
+            manager.bookmarkTab(draft, in: space)
+            let pin = try #require(draft.bookmarkID)
+            let picked: [SidebarItem] = [.bookmark(pin), .tab(other.id)]
+            manager.select(tabs[0])
+
+            controller.listDelete(picked)
+            #expect(await until { asking(controller) && manager.selectedTab === draft })
+            PageDialogSheet.debugCancel()
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(!asking(controller))
+            #expect(!draft.isClosed && !other.isClosed && Library.shared.bookmark(pin) != nil)
+
+            controller.listDelete(picked)
+            #expect(await until { asking(controller) })
+            PageDialogSheet.debugConfirm()
+            #expect(await until { draft.isClosed && other.isClosed && Library.shared.bookmark(pin) == nil })
+
+            controller.sidebarUndo.undo()
+            #expect(Library.shared.bookmark(pin) != nil)
+            #expect(await until { manager.bookmarkTab(for: pin) != nil })
+            let restored = try #require(manager.bookmarkTab(for: pin))
+            #expect(await until { restored.webView?.window != nil })
+            try await use([restored], in: manager)
+            try await fillForm(restored, text: "edited after undo")
+
+            controller.sidebarUndo.redo()
+            #expect(await until { asking(controller) && manager.selectedTab === restored })
+            PageDialogSheet.debugCancel()
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(!asking(controller))
+            #expect(!restored.isClosed && Library.shared.bookmark(pin) != nil)
+
+            controller.sidebarUndo.redo()
+            #expect(await until { asking(controller) })
+            PageDialogSheet.debugConfirm()
+            #expect(await until { restored.isClosed && Library.shared.bookmark(pin) == nil })
+        }
     }
 }

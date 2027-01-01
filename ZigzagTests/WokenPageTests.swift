@@ -77,8 +77,11 @@ struct WokenPageTests {
         let other = Tab(url: base.appendingPathComponent("other"), title: "Other", spaceID: space)
         manager.adopt([left, other], in: space)
         manager.select(left)
+        // AppKit can clamp the height a turn after ordering. Both windows need the same viewport
+        // when the tab is selected, or the saved picture is correctly rejected as a different size.
+        let height = min(900, NSScreen.main?.visibleFrame.height ?? 900)
         func openWindow(for manager: TabManager) throws -> BrowserWindowController {
-            let frame = NSRect(x: -6000, y: 200, width: width, height: 900)
+            let frame = NSRect(x: -6000, y: 200, width: width, height: height)
             let controller = BrowserWindowController(tabManager: manager, frame: frame)
             let window = try #require(controller.window as? BrowserWindow)
             window.orderBack(nil)
@@ -103,6 +106,7 @@ struct WokenPageTests {
         left.scrolled()
         #expect(await until { left.place?.y == 6000 })
         let history = left.interactionStateForSaving
+        let pageSize = try #require(left.webView?.frame.size)
         manager.select(other)
         #expect(await until { left.pictured != nil })
         var tab = left
@@ -126,6 +130,7 @@ struct WokenPageTests {
             manager.select(beside)
             controller = try openWindow(for: manager)
             #expect(await until { beside.pageShows })
+            try #require(beside.webView?.frame.size == pageSize)
         }
         let committed = tab.changed.observe { if $0 == .document { _ = restored.next() } }
         defer { committed.cancel() }
@@ -230,18 +235,33 @@ struct WokenPageTests {
     }
 
     /// Exercise the real message handler and reload with a deterministic media clock.
-    @Test func aVisibleStoppedPageGetsItsVideoPositionBackOnlyOnce() async throws {
-        let html = Self.longPage + "<video></video>"
-        try await leaving(typing: false, page: { _ in .html(html) }) { manager, tab, _ in
+    @Test(arguments: [false, true])
+    func aVisibleStoppedPageGetsItsVideoPositionBackOnlyOnce(inShadow: Bool) async throws {
+        try await checkVideoReload(inShadow: inShadow, when: .visible)
+    }
+
+    @Test(arguments: [false, true])
+    func aBackgroundVideoRecoversOnlyOnAutomaticReload(manual: Bool) async throws {
+        try await checkVideoReload(inShadow: false, when: manual ? .manual : .deferred)
+    }
+
+    private enum VideoReload { case visible, deferred, manual }
+
+    private func checkVideoReload(inShadow: Bool, when mode: VideoReload) async throws {
+        let html = Self.longPage + (inShadow
+            ? "<div id='player'></div><script>document.getElementById('player').attachShadow({mode:'open'}).innerHTML='<video></video>'</script>"
+            : "<video></video>")
+        let video = inShadow ? "document.getElementById('player').shadowRoot.querySelector('video')" : "document.querySelector('video')"
+        try await leaving(typing: false, page: { _ in .html(html) }) { manager, tab, other in
             manager.select(tab)
             let page = try #require(tab.webView)
             try #require(await until { page.window != nil && !page.isLoading && tab.pageShows })
-            _ = try await page.evaluateJavaScript("window.__zigzagVideos.report()", in: nil, in: .defaultClient)
+            _ = try await page.evaluateJavaScript(inShadow ? "window.__zigzagVideos.look()" : "window.__zigzagVideos.report()", in: nil, in: .defaultClient)
             try #require(await until { PageVideos.shared.frames(in: page).contains { $0.isMain } })
             let frame = try #require(PageVideos.shared.frames(in: page).first { $0.isMain })
             let controller = page.configuration.userContentController
             let clock = WKUserScript(source: """
-            Object.defineProperties(document.querySelector('video'), {
+            Object.defineProperties(\(video), {
               currentSrc: {value: 'https://example.org/movie'}, duration: {value: 120},
               readyState: {value: 4}, currentTime: {value: 0, writable: true}
             });
@@ -254,20 +274,38 @@ struct WokenPageTests {
             });
             """, arguments: ["id": frame.id], in: nil, contentWorld: .defaultClient)
             try #require(await until { PageVideos.shared.playbackPlace(in: page)?.time == 31 })
+            if mode != .visible {
+                manager.select(other)
+                try #require(await until { page.window == nil && other.webView?.window != nil })
+                try #require(PageVideos.shared.playbackPlace(in: page)?.time == 31)
+            }
+            let commits = tab.documentCommits
             tab.webViewWebContentProcessDidTerminate(page)
+            if mode != .visible {
+                #expect(!page.isLoading)
+                if mode == .manual {
+                    tab.reload()
+                    try #require(await until { tab.documentCommits > commits && !page.isLoading })
+                }
+                manager.select(tab)
+            }
+            try #require(await until { tab.documentCommits > commits && tab.pageShows && !page.isLoading })
             @MainActor func position() async throws -> Double? {
-                try await page.callAsyncJavaScript("return document.querySelector('video').currentTime",
+                try await page.callAsyncJavaScript("return \(video).currentTime",
                                                    arguments: [:], in: nil, contentWorld: .defaultClient) as? Double
             }
-            for _ in 0..<100 {
-                if (try? await position()) == 31 { break }
-                try await Task.sleep(for: .milliseconds(50))
+            if mode != .manual {
+                for _ in 0..<100 {
+                    if (try? await position()) == 31 { break }
+                    try await Task.sleep(for: .milliseconds(50))
+                }
             }
             let restored = try await position()
-            #expect(restored == 31)
+            #expect(restored == (mode == .manual ? 0 : 31))
+            #expect(tab.documentCommits == commits + 1)
             #expect(PageVideos.shared.playbackPlace(in: page) == nil)
             page.reload()
-            try #require(await until { !page.isLoading && tab.pageShows })
+            try #require(await until { tab.documentCommits > commits + 1 && !page.isLoading && tab.pageShows })
             let reloaded = try await position()
             #expect(reloaded == 0)
         }

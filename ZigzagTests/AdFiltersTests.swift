@@ -115,11 +115,12 @@ struct AdFiltersTests {
         #expect(engine.status.generation >= generation)
     }
 
-    /// Waits for the build that has the scriptlets: when they come after the lists, one without them is ready first.
-    private func waitUntilScriptletsAreIn(_ engine: AdEngine) async throws {
+    /// The first generation can contain only lists. A later rebuild cannot inject into an already loaded document.
+    private func waitUntilScriptletsAreReady(_ engine: AdEngine, count: Int? = nil) async throws {
         try await waitUntilReady(engine)
-        for _ in 0..<200 where engine.status.scriptlets == 0 { try await Task.sleep(for: .milliseconds(50)) }
-        #expect(engine.status.scriptlets > 0)
+        func ready() -> Bool { count.map { engine.status.scriptlets == $0 } ?? (engine.status.scriptlets > 0) }
+        try await until { ready() }
+        try #require(ready())
     }
 
     /// Waits for the build with both the lists and the scriptlets: one with only one of them can come first, and
@@ -173,7 +174,7 @@ struct AdFiltersTests {
         let (engine, directory) = makeEngine()
         defer { try? FileManager.default.removeItem(at: directory) }
         engine.start()
-        try await waitUntilScriptletsAreIn(engine)
+        try await waitUntilScriptletsAreReady(engine)
         #expect(engine.status.scriptlets == 54)
 
         let youTube = await engine.injection(for: URL(string: "https://www.youtube.com/watch?v=x")!)
@@ -575,7 +576,7 @@ struct AdFiltersTests {
         let (engine, directory) = makeEngine(watchNetwork: network.watch, retryDelays: [3_600])
         defer { try? FileManager.default.removeItem(at: directory) }
         engine.start()
-        try await waitUntilReady(engine)
+        try await waitUntilScriptletsAreReady(engine, count: 54)
         #expect(await engine.injection(for: URL(string: "https://example.net/")!).page.first?.contains("ours") == true)
         #expect(await engine.injection(for: URL(string: "https://www.youtube.com/")!).page.count == youTube)
         #expect(await engine.injection(for: URL(string: "https://example.org/")!).isEmpty)
@@ -603,9 +604,7 @@ struct AdFiltersTests {
         let (engine, directory) = makeEngine()
         defer { try? FileManager.default.removeItem(at: directory) }
         engine.start()
-        try await waitUntilReady(engine)
-        try await until { engine.status.scriptlets == 54 }
-        try #require(engine.status.scriptlets == 54)
+        try await waitUntilScriptletsAreReady(engine, count: 54)
         let expected = ["https://www.youtube.com/": "a`);window.zigzagRan=1;(`", "https://example.org/": "$'$`$&", "https://example.net/": "${window.zigzagRan=2}"]
         for (address, value) in expected {
             let script = try #require(await engine.injection(for: URL(string: address)!).page.first, "\(address)")
@@ -640,7 +639,7 @@ struct AdFiltersTests {
         let (engine, directory) = makeEngine()
         defer { try? FileManager.default.removeItem(at: directory) }
         engine.start()
-        try await waitUntilScriptletsAreIn(engine)
+        try await waitUntilScriptletsAreReady(engine, count: scriptlets.count)
 
         let youTube = await engine.injection(for: URL(string: "https://www.youtube.com/")!)
         #expect(youTube.page.count == 1)
@@ -665,7 +664,7 @@ struct AdFiltersTests {
         let (engine, directory) = makeEngine()
         defer { try? FileManager.default.removeItem(at: directory) }
         engine.start()
-        try await waitUntilScriptletsAreIn(engine)
+        try await waitUntilScriptletsAreReady(engine, count: 54)
         let youTube = await engine.injection(for: URL(string: "https://www.youtube.com/")!)
         #expect(youTube.page.count == 2)
         #expect(youTube.page.filter { $0.contains("zigzagFlag") }.count == 1)
@@ -822,10 +821,11 @@ struct AdFiltersTests {
         all["scriptlets"] = scriptlets
         Self.serveEverything(scriptlets: try JSONSerialization.data(withJSONObject: all),
                              filters: Self.list("Test filters", "www.youtube.com##+js(helped, zigzagFlag)"))
+        Server.answers[AdFilterSources.scriptlets(revision: Self.pinned[0]).absoluteString]?.delay = 0.3
         let (engine, directory) = makeEngine()
         defer { try? FileManager.default.removeItem(at: directory) }
         engine.start()
-        try await waitUntilReady(engine)
+        try await waitUntilScriptletsAreReady(engine, count: scriptlets.count)
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
@@ -909,7 +909,11 @@ struct AdFiltersTests {
     /// with them runs only where a copy is in Fixtures: `ublock-scriptlets.json`, as the app keeps it in
     /// Ad Filters/Scriptlets/<revision>.json.
     nonisolated static var realScriptlets: URL? {
-        Bundle(for: AdFiltersFixtureMarker.self).url(forResource: "ublock-scriptlets", withExtension: "json")
+        if let bundled = Bundle(for: AdFiltersFixtureMarker.self).url(forResource: "ublock-scriptlets", withExtension: "json") {
+            return bundled
+        }
+        let local = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/ublock-scriptlets.json")
+        return FileManager.default.fileExists(atPath: local.path) ? local : nil
     }
 
     /// The content blocker's rule for DeepSeek's telemetry, as EasyPrivacy has it, and one for a call that isn't it.
@@ -942,7 +946,7 @@ struct AdFiltersTests {
         let (engine, directory) = makeEngine()
         defer { try? FileManager.default.removeItem(at: directory) }
         engine.start()
-        try await waitUntilScriptletsAreIn(engine)
+        try await waitUntilScriptletsAreReady(engine)
 
         func page(at address: String, filters: Bool = true) async throws -> WKWebView {
             let configuration = WKWebViewConfiguration()

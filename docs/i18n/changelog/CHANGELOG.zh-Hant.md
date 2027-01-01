@@ -14,8 +14,12 @@
 - 有存取權杖的 GitHub 即時資料夾現在每 5 分鐘更新一次。以前，所有即時資料夾都是每 30 分鐘更新一次；訂閱來源和沒有權杖的 GitHub 即時資料夾仍然如此，低耗電模式下仍然全部每小時更新一次。
 - 即時資料夾中未載入的網頁現在有一個按鈕，可將其移出資料夾：按一下網頁的 × 可卸載網頁，再按一下可將其移除。移除的網頁在資料夾下次更新時不會再回來。
 - 此分支現已更名為 Lacet，並有了自己的圖像，這是 Zigzag 商標政策對分支的要求。設定和資料儲存在獨立的檔案夾中，與 Zigzag 的分開。
-- 網站要求使用相機、麥克風或位置、傳送通知或共享螢幕時，可以選擇只允許一天。也可以在「網站設定」或「設定」›「隱私」›「網站權限」中提前撤銷授權。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1018](https://github.com/ZigaoWang/zigzag/issues/1018))
-- 選擇「輔助說明 › 開始偵錯記錄（10 秒）」可記錄 Zigzag 在問題發生時的運作情形。記錄只會儲存在你的 Mac 上，是否分享由你決定。若要隨報告一併送出，請將檔案從 Finder 拖到電子郵件或 GitHub 議題中。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1042](https://github.com/ZigaoWang/zigzag/issues/1042))
+- 在側邊欄選取喜好項目、釘選的網頁、檔案夾、分頁或分頁群組後，按 ⌘⌫ 刪除，按一次 ⌘Z 就能全部復原。單按 ⌫ 或 ⌦ 不再刪除選取的項目。感謝 [datarip](https://github.com/datarip)。 ([#569](https://github.com/ZigaoWang/zigzag/issues/569))
+- 在「設定」›「外觀」中開啟「在網頁上方顯示網址列」。如果也開啟「自動隱藏」，向下捲動時就會隱藏網址列。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1099](https://github.com/ZigaoWang/zigzag/issues/1099))
+- 頂端工具列下方的書籤列占用的空間更少，網頁能顯示更多內容。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1091](https://github.com/ZigaoWang/zigzag/issues/1091))
+- 拖曳頂端工具列下緣的控點，即可在「緊湊」和「標準」之間切換。按兩下控點即可回到「標準」。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1092](https://github.com/ZigaoWang/zigzag/issues/1092))
+- 將控點向下拖過「標準」位置後放開，即可在所有視窗中顯示書籤列。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1093](https://github.com/ZigaoWang/zigzag/issues/1093))
+- 將頂端工具列的控點向上拖過「緊湊」位置即可隱藏工具列。按一下「復原」、從視窗頂端向下拖曳，或選擇「顯示」›「顯示頂端工具列」即可恢復。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1096](https://github.com/ZigaoWang/zigzag/issues/1096))
 
 ### 修正
 - 即使你願意允許，AI App 也無法再上傳更多含有你機密的檔案：`.env` 檔案、私密金鑰、shell 記錄、`~/.aws` 和 `~/.config` 等憑證檔案夾、密碼管理程式的資料、「郵件」、「訊息」以及其他 App 的私人資料。先前只擋下鑰匙圈、SSH 和 GPG 金鑰、Zigzag 的資料以及其他瀏覽器的個人檔案。當 App 要求上傳單一檔案時，詢問中現在還會顯示檔案的位置，而不只是名稱。
@@ -25,10 +29,6 @@
 - 在 Mac 的「鍵盤」設定裡開啟「鍵盤導覽」後，摺疊成圖示的側邊欄現在在視窗打開時會保持摺疊。以前側邊欄可能會自己展開，蓋在網頁上。
 - 關閉廣告阻擋後，Zigzag 不再下載廣告過濾列表。先前無論是否開啟都會取得並更新；現在會在你開啟廣告阻擋時下載，並在你關閉後停止更新。
 - 當 Mac 自己的加密 DNS（例如 iCloud 私密轉送）代替你選擇的安全 DNS 伺服器查詢位址時，「設定 › 網路」現在會說明這一點。以前即使在這種情況下，顯示的也是你選擇的伺服器。macOS 一律優先使用自己的加密 DNS，這一點沒有改變。
-- 所有個人資料都已重新開啟跨網站追蹤防護。你可以在「網站設定」中選擇允許內嵌式登入，或阻擋這個網站的所有第三方 Cookie。感謝 [Lakeland97](https://github.com/Lakeland97)。([#801](https://github.com/ZigaoWang/zigzag/issues/801))
-- 全螢幕時，視窗按鈕直接浮在工具列或網頁上，背後不再有灰色橫條。網址列設為自動隱藏時，會跟著視窗按鈕一起出現和收起。 ([#1083](https://github.com/ZigaoWang/zigzag/issues/1083))
-- 看影片時如果 WebKit 停止了網頁，重新載入完成時只要同一部影片已經就緒，Zigzag 就能將進度調回剛才看到的位置附近。 ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
-- 清除 Cookie 時切換到其他分頁，新選取的分頁不會再跟著重新載入。
 
 ## [1.1.0] - 2026-12-18
 
@@ -82,6 +82,11 @@
 - 把側邊欄拉窄後，仍能看到每個分頁標題的前幾個字。再往內拉一點，就只顯示圖示。
 - 現在可以用 AppleScript 建立分頁群組、重新命名群組，也可以將分頁移入或移出群組。查看已儲存的群組列表時不會開啟裡面的網頁。 ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
 - 按住 ⌘ 或 ⇧ 點選，就能一起選取收藏卡片、固定磚和側邊欄中的項目。拖到其他區域、視窗、空間或個人資料後，按一次 ⌘Z 就能全部還原。感謝 [datarip](https://github.com/datarip)。 ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009), [#569](https://github.com/ZigaoWang/zigzag/issues/569))
+- 網站要求使用相機、麥克風或位置、傳送通知或共享螢幕時，可以選擇只允許一天。也可以在「網站設定」或「設定」›「隱私」›「網站權限」中提前撤銷授權。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1018](https://github.com/ZigaoWang/zigzag/issues/1018))
+- 選擇「輔助說明 › 開始偵錯記錄（10 秒）」可記錄 Zigzag 在問題發生時的運作情形。記錄只會儲存在你的 Mac 上，是否分享由你決定。若要隨報告一併送出，請將檔案從 Finder 拖到電子郵件或 GitHub 議題中。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1042](https://github.com/ZigaoWang/zigzag/issues/1042))
+- 在「設定 › 外觀 › 側邊欄外觀」中，選擇「系統」可跟隨 Mac 的外觀，也可以統一設為「淺色」或「深色」。切回「依空間」即可恢復各空間儲存的色調。([#1085](https://github.com/ZigaoWang/zigzag/issues/1085))
+- 在「設定 › 外觀」中開啟「只顯示書籤圖像」，即可隱藏書籤列上的書籤名稱，原名仍會保留。檔案夾名稱仍會顯示。([#1089](https://github.com/ZigaoWang/zigzag/issues/1089))
+- 在「設定 › 外觀 › 頂端工具列高度」中選擇「緊湊」，即可降低工具列的高度。預設仍為「標準」。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1090](https://github.com/ZigaoWang/zigzag/pull/1090))
 
 ### 變更
 - 在側邊欄拖動固定頁面和檔案夾時，會正好落在線條指示的位置。在開啟的檔案夾名稱正下方放開，會放進它的最上面；在它最後一行下方，往右移一格就留在檔案夾裡。拖著停在關著的檔案夾上它會打開，靠近列表上下邊緣時列表會捲動，空檔案夾保持原位，一次 ⌘Z 就能復原移動。感謝 [datarip](https://github.com/datarip)。([#729](https://github.com/ZigaoWang/zigzag/pull/729))
@@ -108,6 +113,9 @@
 - 側邊欄還看得到分頁標題時，移入游標會保留你設定的寬度。只有縮到剩下圖示時才會自動展開。
 
 ### 修正
+- 如果 WebKit 停止了背景分頁，回到該分頁時，Zigzag 可以還原影片的播放進度。網頁重新載入時，必須只有原本那一部影片，且影片已準備好播放。Zigzag 不會自動播放影片。 ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- 動態中最新的影片正在播放聲音時，Zigzag 不再檢查之前的影片是否也在播放聲音。 ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- 在空白空間中，將指標移到摺疊的側邊欄上，分隔線的上下兩端現在會像網頁的邊角一樣自然地彎曲。 ([#1010](https://github.com/ZigaoWang/zigzag/issues/1010))
 - 在從螢幕邊緣拉出的側邊欄裡，指標停在已固定分頁或收藏的方塊上，現在會像停在分頁的列上一樣，把它的頁面拉到側邊欄旁邊。分割顯示或方塊群組的方塊上，出來的是指標下那一部分的頁面。 感謝 [Lakeland97](https://github.com/Lakeland97) 的回報。 ([#982](https://github.com/ZigaoWang/zigzag/issues/982))
 - 即時資料夾現在會保留只有 magnet: 連結的訂閱項目，並用連結裡的名稱當標題。開啟一個會交給你的連結規則或開啟 magnet 連結的 App，不會留下分頁。 感謝 [Lakeland97](https://github.com/Lakeland97) 的回報。 ([#976](https://github.com/ZigaoWang/zigzag/issues/976))
 - 開啟「雙指捏合以顯示所有分頁」時，在地圖或其他自行處理捏合的頁面上捏合，觸控式軌跡板和觸控螢幕上的捏合都會留在頁面裡，不再顯示所有分頁。感謝 [Lakeland97](https://github.com/Lakeland97)。([#974](https://github.com/ZigaoWang/zigzag/issues/974))
@@ -231,7 +239,7 @@
 - 在觸控螢幕上，書籤列裡的書籤和網址列裡的延伸功能按鈕現在和按住側邊欄裡的一列一樣：會抬起來，選單開在手指旁邊，往遠離選單的方向移動就能拖動，滑到選單上就能選擇。之前書籤不能用手指拖動，還會在手指下面跳出另一個選單，延伸功能按鈕的選單則打不開。 ([#1006](https://github.com/ZigaoWang/zigzag/issues/1006))
 - 喚醒的分頁、重新打開後恢復的分頁和剛打開的分頁，載入時不再顯示一整頁白畫面。頁面畫出來之前會先顯示它上次的畫面，沒有的話就顯示空間自己的顏色，淺色深色都一樣。打不開的頁面，例如「此連線不是私人連線」或網站太久沒回應，現在也鋪在空間的顏色上，是 Zigzag 自己的樣子，按鈕和之前一樣。 ([#1029](https://github.com/ZigaoWang/zigzag/issues/1029))
 - 側邊欄裡的「新增分頁」、空的網址列和其他空間的圓點，在任何空間顏色上都更清楚了。 ([#1029](https://github.com/ZigaoWang/zigzag/issues/1029))
-- 在 Instagram 上，從動態打開的 Reels 暫停和播放不再比點擊慢半拍。暫停影片後 Zigzag 可能會改變頁面的影格速率，為此把頁面隱藏一瞬間，剛好撞上你的下一次點擊。現在播放過影片或聲音的頁面會一直保持影格速率，直到你離開這個分頁或頁面重新載入，不管影片放在頁面的哪裡。 ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- 網頁播放過影片或音訊後，即使暫停播放，Zigzag 也不會再調整影格速率，直到你離開分頁或重新載入網頁。 ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
 - 「在 Zigzag Mini 中開啟區塊」現在只顯示你選的部分，排版和在頁面上一樣。縮放 Mini 或調整視窗大小時，它會等比縮放、形狀不變，捲動也只在它裡面進行，側邊欄裡的部分也能選了。感謝 [Lakeland97](https://github.com/Lakeland97)。([#998](https://github.com/ZigaoWang/zigzag/issues/998))
 - 側邊欄摺疊成圖示時，在頁面上變寬的那一欄旁邊，頁面現在總會被裁到它的邊上，點了分頁或在空間之間滑動後也一樣；欄收回去後，點過的分頁也不會再把 × 留在頁面上。那裡的分割顯示每個頁面單獨佔一列，帶著自己的圖示。頁面還在載入或無法載入時，這一欄會有一條細邊和淡淡的陰影；頁面上方有開發者模式的工具列時，視窗按鈕也還留在欄裡。 ([#1028](https://github.com/ZigaoWang/zigzag/issues/1028))
 - 側邊欄摺疊成圖示時，就算 Zigzag 沒收到邊緣點按、選單或捲動結束的訊息，指標離開後那一欄也不會再一直寬著蓋在頁面上，也不會再變不寬。指標不在的地方也不會再一直亮著。 ([#1028](https://github.com/ZigaoWang/zigzag/issues/1028))
@@ -932,6 +940,31 @@
 - 將分頁移到另一個個人資料後，從這個分頁開啟的彈出式視窗仍使用原本的權限設定。
 - 擴充功能啟動失敗後，側邊面板需要使用它時，Zigzag 會再試一次。 ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
 - 分頁從睡眠中恢復後，用上一頁或下一頁切換影片或 Podcast 章節時，播放器跳到對應位置後，Zigzag 不會再重新載入頁面。
+- 按住 ⌘ 並點一下側邊欄中已選取的項目，現在只會取消選取該項目。喜好項目和釘選磚塊仍會保持選取。感謝 [datarip](https://github.com/datarip)。([#1110](https://github.com/ZigaoWang/zigzag/pull/1110))
+- 所有個人資料都已重新開啟跨網站追蹤防護。你可以在「網站設定」中選擇允許內嵌式登入，或阻擋這個網站的所有第三方 Cookie。感謝 [Lakeland97](https://github.com/Lakeland97)。([#801](https://github.com/ZigaoWang/zigzag/issues/801))
+- 全螢幕時，視窗按鈕直接浮在工具列或網頁上，背後不再有灰色橫條。網址列設為自動隱藏時，會跟著視窗按鈕一起出現和收起。 ([#1083](https://github.com/ZigaoWang/zigzag/issues/1083))
+- 看影片時如果 WebKit 停止了網頁，重新載入完成時只要同一部影片已經就緒，Zigzag 就能將進度調回剛才看到的位置附近。 ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- 清除 Cookie 時切換到其他分頁，新選取的分頁不會再跟著重新載入。
+- 含有大量網頁的釘選檔案夾現在開啟得更快。側邊欄和檔案夾預覽只會載入目前看得到的網站圖像。感謝 [datarip](https://github.com/datarip)。([#1101](https://github.com/ZigaoWang/zigzag/pull/1101))
+- 拖移已釘選的延伸功能圖像來調整順序時，視窗不會再跟著移動。([#1105](https://github.com/ZigaoWang/zigzag/issues/1105))
+- 將指標移到側邊欄的釘選磚塊上，即可預覽網頁。([#1112](https://github.com/ZigaoWang/zigzag/issues/1112))
+- 分頁只使用麥克風或相機時，不再顯示揚聲器圖像。
+- 瀏覽記錄中每組的箭頭、圖像和標題現在顯示在同一行。
+- 使用分割顯示時，拖移頂端工具列中網址下方的空白處，即可移動對應的窗格。([#1088](https://github.com/ZigaoWang/zigzag/issues/1088))
+- 用力點按連結來預覽網頁後，放開手指時不會再於原分頁中開啟連結。([#1086](https://github.com/ZigaoWang/zigzag/issues/1086))
+- 在 Zigzag Mini 視窗中，指標移到上緣並稍作停留後，隱藏的工具列才會出現，不再擋住網頁頂端的按鈕。([#1115](https://github.com/ZigaoWang/zigzag/issues/1115))
+- 拖移側邊欄的標題列或空白處時，側邊欄會固定在螢幕邊緣，不再抖動。切換空間後，按一下空白頁也不會誤按後方的視窗。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1117](https://github.com/ZigaoWang/zigzag/issues/1117), [#1119](https://github.com/ZigaoWang/zigzag/issues/1119))
+- 未使用分割顯示時，書籤列會隨網址列一起隱藏和顯示。感謝 [Lakeland97](https://github.com/Lakeland97)。([#1100](https://github.com/ZigaoWang/zigzag/issues/1100))
+- 展開收合的側邊欄時，目前的分頁不會再短暫變暗。切換空間後，喚醒的頁面也不會蓋住側邊欄。
+- 分割顯示時，側邊欄中所選分頁的網站圖示與反白區域邊緣之間多了一點間距。
+- 如果你復原了已刪除的固定分頁或收藏，又編輯了頁面，選擇「重做」時會先詢問是否關閉頁面。重做固定分頁的操作時，後來開啟的分頁也會保留。
+- 允許取用通行密鑰後，只有游標仍在原來的欄位，而且你還沒輸入任何內容時，建議才會再次顯示。
+- 網站的暫時通知權限到期後，就無法再傳送通知。
+- 按下「播放」後立刻切換分頁，即使網頁還沒來得及通知 Zigzag 影片已開始播放，也能在小播放器中繼續觀看。
+- 在延伸功能啟動時打開側邊面板，如果延伸功能啟動失敗，可以直接在面板中再試一次。([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- 使用 SingleFile 等擴充功能同時儲存多個網頁時，部分檔案可能下載失敗。 ([#623](https://github.com/ZigaoWang/zigzag/issues/623))
+- 切換分頁後立刻按「清除」，有未儲存變更的網頁現在也會在關閉前詢問你。
+- 在空間之間滑動到一半放開手指時，浮動側邊欄現在會和視窗一起平順變色。
 
 ## [1.0.1] - 2026-12-20
 

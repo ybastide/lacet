@@ -246,6 +246,8 @@ final class AddressView: InteractiveView {
         button.onClick = { [weak entry, weak button] _ in if let entry, let button { entry.pin.action(button) } }
         button.onRightClick = { [weak entry] _ in entry?.pin.menu() }
         button.dragsHorizontally = true
+        // AppKit can move the window while the top bar is already carrying the pin (#1105).
+        button.guardTitleBand()
         // A site's icon's size, in the middle, so it reads as big as Reader's and Site Controls' glyphs beside it.
         button.imageSide = Tokens.Sidebar.addressIcon
         addSubview(button)
@@ -1314,7 +1316,7 @@ final class SidebarView: NSView {
             guard showsAddressRow != oldValue else { return }
             holdsAddress = showsAddressRow
             (addressViews + [sidebarButton]).forEach { $0.isHidden = !showsAddressRow }
-            contentTop = showsAddressRow ? TopBarView.height : Tokens.Space.x2
+            contentTop = showsAddressRow ? TopBarView.geometry(for: window).height : Tokens.Space.x2
         }
     }
     /// The screen edge's sidebar answers hover while another app is in front.
@@ -1493,7 +1495,7 @@ final class SidebarView: NSView {
             let change = CABasicAnimation(keyPath: "opacity")
             change.fromValue = shown
             change.toValue = end
-            change.duration = max(0.001, (leaving ? fadeTime(name.frame, from: from, to: to, curve: curve) : Tokens.Motion.crossfade) * slow)
+            change.duration = max(Tokens.Motion.minimumDuration, (leaving ? fadeTime(name.frame, from: from, to: to, curve: curve) : Tokens.Motion.crossfade) * slow)
             // From the moment the edge starts, however late it's drawn.
             change.beginTime = layer.convertTime(now, from: nil)
             change.fillMode = .both
@@ -1509,6 +1511,10 @@ final class SidebarView: NSView {
             func position(_ bounds: NSRect) -> NSPoint { NSPoint(x: layer.position.x + bounds.minX + anchor * bounds.width - home, y: layer.position.y) }
             func shadow(_ bounds: NSRect) -> CGPath {
                 let radius = min(layer.cornerRadius, bounds.width / 2, bounds.height / 2)
+                // A solid shadow shows through a translucent card as the column widens or tucks.
+                if view is SidebarRowView || view is FavoriteTile || view is SelectionCardView {
+                    return Self.cardShadowPath(in: bounds, cornerRadius: radius)
+                }
                 return CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
             }
             var moves: [(String, Any, Any)] = [("bounds", NSValue(rect: start), NSValue(rect: end)), ("position", NSValue(point: position(start)), NSValue(point: position(end)))]
@@ -1894,7 +1900,7 @@ final class SidebarView: NSView {
 
     /// The y position (from the top) where the traffic lights should be centered: midway down to the address when the
     /// sidebar holds it, so the row has as much room above as below; on the bar's line when the bar holds it.
-    var trafficLightCenterY: CGFloat { (holdsAddress ? Tokens.Sidebar.addressTop / 2 : Tokens.Sidebar.lightsCenter) + topRowDrop }
+    var trafficLightCenterY: CGFloat { (holdsAddress ? Tokens.Sidebar.addressTop / 2 : TopBarView.geometry(for: window).midY) + topRowDrop }
     /// How far the top row sits below its usual line: framed, the bar above the page starts the frame's inset down,
     /// and the lights and the sidebar's toggle stay on its middle line with its buttons (set by the window).
     var topRowDrop: CGFloat = 0 { didSet { if topRowDrop != oldValue { needsLayout = true } } }
@@ -2004,6 +2010,7 @@ final class SidebarView: NSView {
         updateBottomFade()
         placePanes()
         followLists()
+        refreshVisibleIconPrefetch()
     }
 
     private func updateBottomFade() {
@@ -2026,6 +2033,8 @@ final class SidebarView: NSView {
 
     @objc private func favoritesScrolled() {
         updateFavoritesFade()
+        favorites.prefetchVisibleIcons()
+        pinnedTiles.prefetchVisibleIcons()
     }
 
     /// Wider than the list by the sidebar's edge.
@@ -2262,6 +2271,26 @@ final class SidebarView: NSView {
         updateBottomFade()
         placePanes()
         followLists()
+        refreshVisibleIconPrefetch()
+    }
+
+    /// The sidebar and its grids may become visible without their own bounds changing (a hidden sidebar is moved
+    /// offscreen), so ask every surface for the icons its frames now show.
+    func setVisibleForPrefetch(_ visible: Bool) {
+        favorites.isVisibleForPrefetch = visible
+        pinnedTiles.isVisibleForPrefetch = visible
+        for pane in [main, panes.left, panes.right] {
+            pane.list.isVisibleForPrefetch = visible
+        }
+    }
+
+    func refreshVisibleIconPrefetch() {
+        favoritesScroll.layoutSubtreeIfNeeded()
+        favorites.prefetchVisibleIcons()
+        pinnedTiles.prefetchVisibleIcons()
+        for pane in [main, panes.left, panes.right] {
+            pane.list.prefetchVisibleIcons()
+        }
     }
 
     /// The spaces, the one you're in checked, with their ⌃ keys; then New Tab, New Folder and New Space as the + has
@@ -3160,10 +3189,10 @@ final class SidebarView: NSView {
         pulse.keyTimes = [0, 0.12, 0.7, 1]
         pulse.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .linear),
                                  CAMediaTimingFunction(name: .easeIn)]
-        pulse.duration = 1.1
+        pulse.duration = Tokens.Motion.handoffPulse
         downloadsRing.add(pulse, forKey: "handoffPulse")
         // Back to rest for the next download, unless one started meanwhile.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + pulse.duration) { [weak self] in
             guard let self, !self.wasDownloading, self.pulseGeneration == generation else { return }
             Tokens.Motion.withoutAnimation {
                 self.downloadsRing.opacity = 0
@@ -4082,6 +4111,9 @@ final class SidebarView: NSView {
     /// Mid-swipe: the space coming in, how far, 0 to 1, and which way the list moves (1 right, -1 left); nil and 0
     /// once the list springs home.
     var onSwipeLook: ((UUID?, CGFloat, CGFloat) -> Void)?
+    /// The window and floating sidebar ride the lists' spring. Nil means the lists are going home.
+    typealias SwipeSettle = (began: CFTimeInterval, duration: TimeInterval, progress: (TimeInterval) -> CGFloat)
+    var onSwipeSettle: ((UUID?, SwipeSettle) -> Void)?
     /// Fingers down on the sidebar, a swipe maybe to come: the spaces either side, to get their pages ready.
     var onSwipeMayStart: (([UUID]) -> Void)?
 
@@ -4547,11 +4579,15 @@ final class SidebarView: NSView {
             startLanding(direction: CGFloat(direction))
             // The rest of the blend rides the same slide, so it's done the moment the lists settle.
             let settle = Tokens.Motion.settling(Tokens.Motion.swipeSettle, offset: side * bounds.width + from, velocity: velocity)
-            finishChromeBlend(to: 1, began: landingStart?.began ?? CACurrentMediaTime(), settle) { [weak self] in self?.endChromeBlend() }
+            let timing: SwipeSettle = (landingStart?.began ?? CACurrentMediaTime(), settle.duration, settle.progress)
+            landingSettle = timing
+            defer { landingSettle = nil }
+            // Send the wash with the lists, before sampling the controls' ink can cost the first frames.
+            onSwipeSettle?(neighbor, timing)
+            if landingStart != nil { CATransaction.flush() }
+            finishChromeBlend(to: 1, began: timing.began, settle) { [weak self] in self?.endChromeBlend() }
             // Already tapped as the fingers crossed to this side; a flick that never crossed taps here.
             let tapped = swipeCrossing.side == direction
-            landingSettle = (landingStart?.began ?? CACurrentMediaTime(), settle.duration, settle.progress)
-            defer { landingSettle = nil }
             if onSwipeSpace?(direction) == true { if !tapped { Haptics.snap() }; return }
             landingVelocity = nil
             landingStart = nil
@@ -4559,12 +4595,14 @@ final class SidebarView: NSView {
         }
         // Called off: back the same way to how they were.
         let settle = Tokens.Motion.settling(Tokens.Motion.swipeSettle, offset: swipeOffset, velocity: velocity)
-        finishChromeBlend(to: 0, began: CACurrentMediaTime(), settle) { [weak self] in self?.endChromeBlend() }
+        let began = CACurrentMediaTime()
+        onSwipeSettle?(nil, (began, settle.duration, settle.progress))
         settleHome(velocity: velocity)
+        finishChromeBlend(to: 0, began: began, settle) { [weak self] in self?.endChromeBlend() }
     }
 
     /// While the fingers' landing is handed to the window: when the lists set off and their settle, for the window's look.
-    private(set) var landingSettle: (began: CFTimeInterval, duration: TimeInterval, progress: (TimeInterval) -> CGFloat)?
+    private(set) var landingSettle: SwipeSettle?
 
     /// When the fingers lift to land, the lists set off at once, before the switch's work: the slides `transitionList`
     /// makes once the space has changed are the same ones, from the same moment, so they carry straight on (#649).
@@ -4585,7 +4623,6 @@ final class SidebarView: NSView {
                             fromKeyboard: true, velocity: landingVelocity ?? 0, began: began)
         Self.slideOut(scrollView, from: from, to: -side * bounds.width, like: incoming.scroll)
         followLists()
-        CATransaction.flush()
     }
 
     private func settleHome(velocity: CGFloat) {
@@ -4612,6 +4649,9 @@ final class SidebarView: NSView {
             placePanes()
         }
         let curve = Tokens.Motion.swipeSettle
+        // Let Core Animation set the start on commit. Until then a second swipe needs
+        // the starting offset, since the presentation layer still shows the old list.
+        defer { CATransaction.flush() }
         Tokens.Motion.slide(scrollView, fromOffsetX: offset, curve: curve, velocity: velocity)
         guard let pane = out.first else { followLists(); return }
         let duration = Tokens.Motion.slide(pane.scroll, fromOffsetX: offset, curve: curve, velocity: velocity)

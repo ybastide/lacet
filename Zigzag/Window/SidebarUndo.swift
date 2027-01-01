@@ -74,7 +74,7 @@ extension BrowserWindowController {
     /// they were (the same pages, names and places, open or not); ⇧⌘Z does the change again.
     /// `puttingBack`: the change only takes pinned pages or folders away, and ⌘Z puts back just those, whatever else
     /// changed in the library since.
-    func pageChange(_ name: String, puttingBack: Bool = false, checkingGroupFold: Bool = false,
+    func pageChange(_ name: String, puttingBack: Bool = false, closingPins: [UUID] = [], checkingGroupFold: Bool = false,
                     checkingNestedFold: Set<UUID> = [], _ change: @escaping () -> Void) {
         // One step of a bigger change: the outer one records it all.
         if isInPageChange { change(); return }
@@ -85,16 +85,16 @@ extension BrowserWindowController {
         let after = (library: Library.shared.snapshot, tabs: tabManager.arrangement)
         guard before.library != after.library || !before.tabs.isSame(as: after.tabs) else { return }
         if puttingBack {
-            registerPutBack(name, before: before, after: after, change)
+            registerPutBack(name, before: before, after: after, closingPins: closingPins, change)
         } else {
-            registerPageUndo(name, before: before, after: after, checkingGroupFold: checkingGroupFold,
+            registerPageUndo(name, before: before, after: after, closingPins: closingPins, checkingGroupFold: checkingGroupFold,
                              checkingNestedFold: checkingNestedFold, change)
         }
     }
 
     private func registerPageUndo(_ name: String, before: (library: Library.Snapshot, tabs: TabManager.Arrangement),
                                   after: (library: Library.Snapshot, tabs: TabManager.Arrangement),
-                                  checkingGroupFold: Bool = false, checkingNestedFold: Set<UUID> = [],
+                                  closingPins: [UUID], checkingGroupFold: Bool = false, checkingNestedFold: Set<UUID> = [],
                                   _ change: @escaping () -> Void) {
         sidebarUndo.registerUndo(withTarget: self) { controller in
             guard controller.libraryUnchanged(since: after.library), controller.tabsUnchanged(since: after.tabs) else { return }
@@ -108,16 +108,17 @@ extension BrowserWindowController {
                 // `change` holds the tabs it was made with: with one closed and back as another, what it did is put back.
                 guard !controller.tabManager.canRepeat(from: before.tabs, to: after.tabs) else {
                     controller.tabManager.forgetUndone(from: before.tabs, to: after.tabs)
-                    controller.pageChange(name, checkingGroupFold: checkingGroupFold, checkingNestedFold: checkingNestedFold, change)
+                    controller.pageChange(name, closingPins: closingPins, checkingGroupFold: checkingGroupFold, checkingNestedFold: checkingNestedFold, change)
                     return
                 }
                 Library.shared.restore(after.library, undoing: before.library)
-                controller.tabManager.redo(after.tabs, undoing: restored.tabs)
-                controller.registerPageUndo(name, before: before, after: after, checkingGroupFold: checkingGroupFold,
+                controller.tabManager.redo(after.tabs, undoing: before.tabs)
+                controller.registerPageUndo(name, before: before, after: after, closingPins: closingPins, checkingGroupFold: checkingGroupFold,
                                             checkingNestedFold: checkingNestedFold, change)
             }
             controller.sidebarUndo.setActionName(name)
             controller.checkFolds(restored.tabs, groups: checkingGroupFold, nested: checkingNestedFold)
+            controller.askBeforeRemoving(closingPins, requiring: restored.library, tabs: restored.tabs)
         }
         sidebarUndo.setActionName(name)
         checkFolds(after.tabs, groups: checkingGroupFold, nested: checkingNestedFold)
@@ -137,7 +138,8 @@ extension BrowserWindowController {
     }
 
     private func registerPutBack(_ name: String, before: (library: Library.Snapshot, tabs: TabManager.Arrangement),
-                                 after: (library: Library.Snapshot, tabs: TabManager.Arrangement), _ change: @escaping () -> Void) {
+                                 after: (library: Library.Snapshot, tabs: TabManager.Arrangement), closingPins: [UUID],
+                                 _ change: @escaping () -> Void) {
         // Tabs count only when the change moved some (Unpin, a page closed with its pin).
         let movedTabs = !before.tabs.isSame(as: after.tabs)
         sidebarUndo.registerUndo(withTarget: self) { controller in
@@ -148,25 +150,39 @@ extension BrowserWindowController {
             controller.sidebarUndo.registerUndo(withTarget: controller) { controller in
                 guard !movedTabs || controller.tabsUnchanged(since: restored) else { return }
                 if movedTabs { controller.tabManager.forgetUndone(from: before.tabs, to: after.tabs) }
-                controller.pageChange(name, puttingBack: true, change)
+                controller.pageChange(name, puttingBack: true, closingPins: closingPins, change)
             }
             controller.sidebarUndo.setActionName(name)
+            controller.askBeforeRemoving(closingPins, tabs: movedTabs ? restored : nil)
         }
         sidebarUndo.setActionName(name)
         if movedTabs { askBeforeRestoring(before.tabs, undoing: after.tabs) }
     }
 
+    /// A pin may have been closed when removed and opened for the first time after Undo.
+    private func askBeforeRemoving(_ ids: [UUID], requiring library: Library.Snapshot? = nil, tabs: TabManager.Arrangement?) {
+        guard !ids.isEmpty else { return }
+        askBeforeReplay(requiring: library, tabs: tabs) { manager in
+            ids.compactMap(manager.bookmarkTab(for:))
+        }
+    }
+
     /// An unpin can open pages that weren't there before. Ask before restoring either the folder or the tabs.
     private func askBeforeRestoring(_ before: TabManager.Arrangement, undoing after: TabManager.Arrangement, requiring library: Library.Snapshot? = nil) {
         guard after.openedPages(since: before) else { return }
+        askBeforeReplay(requiring: library, tabs: after) { $0.pagesClosedByRestoring(before, undoing: after) }
+    }
+
+    private func askBeforeReplay(requiring library: Library.Snapshot?, tabs: TabManager.Arrangement?,
+                                 closing: @escaping (TabManager) -> [Tab]) {
         sidebarUndo.confirmBeforeReplay { [weak self] proceed in
             guard let self else { return }
             // Let the normal replay guard explain an invalid step without asking a page to leave.
             if let library, library != Library.shared.snapshot { proceed(); return }
-            guard tabManager.isUnchanged(since: after) else { proceed(); return }
-            let pages = tabManager.pagesClosedByRestoring(before, undoing: after)
+            if let tabs, !tabManager.isUnchanged(since: tabs) { proceed(); return }
+            let pages = closing(tabManager)
             askToLeave(pages) { [weak self] in
-                guard let self, tabManager.pagesClosedByRestoring(before, undoing: after).elementsEqual(pages, by: { $0 === $1 }) else { return }
+                guard let self, closing(tabManager).elementsEqual(pages, by: { $0 === $1 }) else { return }
                 proceed()
             }
         }
@@ -654,15 +670,230 @@ extension BrowserWindowController {
     }
 
     func removeFavoriteWithUndo(_ id: UUID) {
-        // A split favorite goes as one: both its pages.
-        let ids = Library.shared.pinnedSplit(containing: id).map(\.ids) ?? [id]
-        askToLeave(ids.compactMap(tabManager.bookmarkTab(for:))) { [weak self] in
+        removeFavoritesWithUndo([id])
+    }
+
+    /// Remove from Favorites: each page goes, with its open page closed, one undo. A split favorite goes once.
+    func removeFavoritesWithUndo(_ ids: [UUID]) {
+        let cards = favoriteCards(ids).map { BrowserWindowController.RemovalCard(id: $0, isFavorite: true) }
+        guard !tabManager.isPrivate, !cards.isEmpty else { return }
+        let pages = cards.flatMap { Self.deletePageIDs(of: $0) }.compactMap { tabManager.bookmarkTab(for: $0) }
+        askToLeaveStillOpen(pages) { [weak self] in
             guard let self else { return }
-            pageChange(String(localized: "Remove from Favorites", comment: "Undo action name, shown in the Edit menu as Undo Remove from Favorites.")) { [tabManager] in
-                for id in ids { if let live = tabManager.bookmarkTab(for: id) { tabManager.close(live) } }
-                Library.shared.removeBookmarks(ids)
+            let closeIDs = cards.flatMap { card in
+                Library.shared.favoriteSplits.first { $0.contains(card.id) }?.ids ?? [card.id]
+            }
+            pageChange(SidebarMenus.removeFavoritesTitle(cards.count), closingPins: closeIDs) { [tabManager] in
+                for card in cards {
+                    let ids = Library.shared.favoriteSplits.first { $0.contains(card.id) }?.ids ?? [card.id]
+                    for id in ids { if let live = tabManager.bookmarkTab(for: id) { tabManager.close(live) } }
+                    Library.shared.removeBookmarks(ids)
+                }
             }
         }
+    }
+
+    /// Remove Cards: a mixed pick's favorites and pinned pages go together, in picked order, in one undo. Each
+    /// favorite closes as Remove from Favorites brings it, and each pinned card comes back as a tab at the first
+    /// regular tab.
+    func removeCardsWithUndo(_ cards: [BrowserWindowController.RemovalCard]) {
+        guard !tabManager.isPrivate, !cards.isEmpty else { return }
+        let pages = cards.flatMap { Self.deletePageIDs(of: $0) }.compactMap { tabManager.bookmarkTab(for: $0) }
+        askToLeaveStillOpen(pages) { [weak self] in
+            guard let self else { return }
+            let closeIDs = cards.filter(\.isFavorite).flatMap { Self.deletePageIDs(of: $0) }
+            pageChange(SidebarMenus.removalTitle(for: cards), closingPins: closeIDs) { [tabManager] in
+                BrowserWindowController.removeCards(cards, in: tabManager)
+            }
+        }
+    }
+
+    /// Takes each card out in order. A favorite closes its open pages and goes; each pinned card comes back as a tab
+    /// at the first regular tab, counted with the pages of a split or group.
+    static func removeCards(_ cards: [BrowserWindowController.RemovalCard], in tabManager: TabManager) {
+        var tabIndex = 0
+        for card in cards {
+            if card.isFavorite {
+                let ids = Library.shared.favoriteSplits.first { $0.contains(card.id) }?.ids ?? [card.id]
+                for id in ids { if let live = tabManager.bookmarkTab(for: id) { tabManager.close(live) } }
+                Library.shared.removeBookmarks(ids)
+            } else {
+                let pages = Library.shared.pinnedSplit(containing: card.id)?.ids.count
+                    ?? Library.shared.pinnedGroup(containing: card.id)?.bookmarkIDs.count ?? 1
+                tabManager.unbookmark(card.id, toIndex: tabIndex)
+                tabIndex += pages
+            }
+        }
+    }
+
+    // MARK: Delete
+
+    /// Delete Favorite, Delete Pinned Page, Delete Folder or Delete on a mixed pick: every card goes, each open page
+    /// closes, and no tab takes their place. One undo brings back the cards, their open pages and every closed tab
+    /// with its group, parent and place. A private window only closes its own tabs.
+    func deleteCardsWithUndo(_ cards: [BrowserWindowController.RemovalCard], title: String? = nil) {
+        let cards = tabManager.isPrivate ? cards.filter(\.isTabKind) : cards
+        guard !cards.isEmpty else { return }
+        deleteCards(cards, name: title ?? SidebarMenus.deleteTitle(for: cards))
+    }
+
+    private struct DeletePlan {
+        let tabs: [Tab]
+        let itemCards: [BrowserWindowController.RemovalCard]
+    }
+
+    /// Ask about and close exactly the same pages, including a split picked both as a tab and as a card.
+    private func deletePlan(_ cards: [BrowserWindowController.RemovalCard]) -> DeletePlan {
+        let tabCards = cards.filter(\.isTabKind)
+        let itemCards = cards.filter { !$0.isTabKind }
+        var tabsToClose: [Tab] = []
+        var tabIDs: Set<UUID> = []
+        for card in tabCards {
+            let tabs: [Tab] = if card.isTabGroup {
+                tabManager.tabs(inGroup: card.id).flatMap(tabManager.panes(of:))
+            } else if let tab = tabManager.tab(with: card.id), tab.bookmarkID == nil {
+                tabManager.panes(of: tab)
+            } else {
+                []
+            }
+            for tab in tabs where tabIDs.insert(tab.id).inserted { tabsToClose.append(tab) }
+        }
+        for card in itemCards {
+            for id in Self.deletePageIDs(of: card) {
+                if let tab = tabManager.bookmarkTab(for: id), tabIDs.insert(tab.id).inserted { tabsToClose.append(tab) }
+            }
+        }
+        return DeletePlan(tabs: tabsToClose, itemCards: itemCards)
+    }
+
+    private func deleteCards(_ cards: [BrowserWindowController.RemovalCard], name: String, asking: Bool = true) {
+        let cards = tabManager.isPrivate ? cards.filter(\.isTabKind) : cards
+        guard !cards.isEmpty else { return }
+        let plan = deletePlan(cards)
+        guard !plan.itemCards.isEmpty || !plan.tabs.isEmpty else { return }
+        guard asking, !plan.tabs.isEmpty else {
+            performDeleteCards(cards, plan: plan, name: name)
+            return
+        }
+        askToLeave(plan.tabs) { [weak self] in
+            guard let self else { return }
+            let now = self.deletePlan(cards)
+            guard now.tabs.elementsEqual(plan.tabs, by: { $0 === $1 }) else { return }
+            self.performDeleteCards(cards, plan: now, name: name)
+        }
+    }
+
+    private func performDeleteCards(_ cards: [BrowserWindowController.RemovalCard], plan: DeletePlan, name: String) {
+        let itemCards = plan.itemCards
+        let beforeLibrary = Library.shared.snapshot
+        let selectedID = tabManager.selectedTab?.id
+        var closed: [UUID] = []
+        var seen = Set<UUID>()
+        let splits = plan.tabs.compactMap { tab -> TabManager.SplitPair? in
+            guard let split = tabManager.split(for: tab), seen.insert(split.left).inserted else { return nil }
+            return split
+        }
+        tabManager.together {
+            // Reserve enough history for the whole deletion, including every open page in a folder.
+            if !plan.tabs.isEmpty { closed = tabManager.close(plan.tabs) }
+            guard !itemCards.isEmpty else { return }
+            Library.shared.together {
+                for card in itemCards {
+                    guard card.isFolder else {
+                        Library.shared.removeBookmarks(Self.deletePageIDs(of: card))
+                        continue
+                    }
+                    // A live folder goes with its feed; a plain folder goes with every folder inside it, and a
+                    // live folder that sat inside one stays in its feed.
+                    if card.isLiveFolder {
+                        Library.shared.removeFolder(card.id)
+                        continue
+                    }
+                    let tree = [card.id] + Library.shared.subfolderIDs(of: card.id)
+                    let pages = Library.shared.allBookmarkIDs(inFolder: card.id).filter { !Library.shared.isLivePage($0) }
+                    Library.shared.removeBookmarks(pages)
+                    for id in tree.reversed() where Library.shared.folder(id)?.live == nil {
+                        Library.shared.removeFolder(id)
+                    }
+                }
+            }
+        }
+        let afterLibrary = Library.shared.snapshot
+        let changedLibrary = beforeLibrary != afterLibrary
+        guard changedLibrary || !closed.isEmpty else { return }
+        sidebarUndo.registerUndo(withTarget: self) { controller in
+            // Reopening a page elsewhere or evicting it from history invalidates the whole undo.
+            let manager = controller.tabManager
+            guard Set(closed).isSubset(of: manager.closedTabRecords.map(\.id)),
+                  closed.allSatisfy({ manager.tab(with: $0) == nil }) else {
+                controller.sayTabsChanged()
+                return
+            }
+            if changedLibrary {
+                guard controller.libraryUnchanged(since: afterLibrary) else { return }
+                Library.shared.restore(beforeLibrary, undoing: afterLibrary)
+            }
+            var reopened: [UUID: UUID] = [:]
+            manager.together {
+                // In reverse, so each tab lands back at the place it left.
+                for id in closed.reversed() {
+                    guard let tab = manager.reopenClosedTab(id, select: false) else { continue }
+                    reopened[id] = tab.id
+                }
+                manager.restoreSplits(splits.compactMap { split in
+                    split.withPages(split.ids.map { reopened[$0] ?? $0 })
+                })
+                if let selectedID {
+                    let selected = reopened[selectedID].flatMap { manager.tab(with: $0) }
+                        ?? manager.tab(with: selectedID)
+                    if let selected { manager.select(selected) }
+                }
+            }
+            controller.clearCardPick()
+            // A tab came back as a new tab, so redo closes it by the id it has now.
+            let redoCards = cards.map { card -> BrowserWindowController.RemovalCard in
+                guard card.isTab, let id = reopened[card.id] else { return card }
+                return BrowserWindowController.RemovalCard(id: id, isFavorite: false, isTab: true)
+            }
+            controller.sidebarUndo.registerUndo(withTarget: controller) { controller in
+                guard !changedLibrary || controller.libraryUnchanged(since: beforeLibrary) else { return }
+                controller.deleteCards(redoCards, name: name, asking: false)
+            }
+            controller.sidebarUndo.setActionName(name)
+            // Redo asks again before closing pages a draft was left in since the undo.
+            controller.sidebarUndo.confirmBeforeReplay { [weak controller] proceed in
+                guard let controller else { return }
+                let expected = controller.deletePlan(redoCards).tabs
+                guard !expected.isEmpty else { proceed(); return }
+                controller.askToLeave(expected) {
+                    let now = controller.deletePlan(redoCards).tabs
+                    guard now.elementsEqual(expected, by: { $0 === $1 }) else { return }
+                    proceed()
+                }
+            }
+        }
+        sidebarUndo.setActionName(name)
+    }
+
+    /// Every page a card stands for: both pages of a split favorite or pinned split, every page in a folder and its
+    /// subfolders, else the page itself. A live folder's feed pages are its own; a live page in a plain folder is not.
+    private static func deletePageIDs(of card: BrowserWindowController.RemovalCard) -> [UUID] {
+        if card.isFolder {
+            let pages = Library.shared.allBookmarkIDs(inFolder: card.id)
+            return card.isLiveFolder ? pages : pages.filter { !Library.shared.isLivePage($0) }
+        }
+        if card.isFavorite { return Library.shared.favoriteSplits.first { $0.contains(card.id) }?.ids ?? [card.id] }
+        return Library.shared.pinnedSplit(containing: card.id)?.ids ?? [card.id]
+    }
+
+    /// The picked favorites, one id per card: a split favorite's partner is not a card of its own.
+    private func favoriteCards(_ ids: [UUID]) -> [UUID] {
+        var cards: [UUID] = []
+        for id in ids where Library.shared.isFavorite(id) {
+            let card = Library.shared.favoriteSplits.first { $0.contains(id) }?.ids.first ?? id
+            if !cards.contains(card) { cards.append(card) }
+        }
+        return cards
     }
 
     // MARK: Tabs
@@ -685,6 +916,21 @@ extension BrowserWindowController {
             } else if tabManager.selectedTab != nil {
                 tabManager.clearSelection()
             }
+            proceed()
+        }
+    }
+
+    /// Asks the pages about to close, then runs `proceed` only if they are still the same open pages once the sheet
+    /// is gone, so a change while the question was up is never closed by surprise.
+    private func askToLeaveStillOpen(_ pages: [Tab], then proceed: @escaping () -> Void) {
+        guard !pages.isEmpty else { proceed(); return }
+        askToLeave(pages) { [weak self] in
+            guard let self else { return }
+            guard pages.allSatisfy({ page in
+                guard !page.isClosed else { return false }
+                if let mark = page.bookmarkID { return self.tabManager.bookmarkTab(for: mark) === page }
+                return self.tabManager.tab(with: page.id) === page
+            }) else { return }
             proceed()
         }
     }
@@ -780,7 +1026,13 @@ extension BrowserWindowController {
         }
     }
 
-    private func closeApprovedPages(_ tabs: [Tab], copies approved: [Tab], leavingSpaceEmpty: Bool, then done: (() -> Void)?) {
+    /// Delete on picked rows has already asked both the pinned pages and the ordinary tabs.
+    func closePickedTabs(_ tabs: [Tab], removingPins pins: [UUID]) {
+        closeApprovedPages(tabs, copies: [], leavingSpaceEmpty: false, removingPins: pins, then: nil)
+    }
+
+    private func closeApprovedPages(_ tabs: [Tab], copies approved: [Tab], leavingSpaceEmpty: Bool,
+                                    removingPins pins: [UUID]? = nil, then done: (() -> Void)?) {
         // One may have closed or moved to another window while another asked.
         let closing = tabs.filter { tabManager.tab(with: $0.id) === $0 }
         let idsApproved = Set(approved.map(ObjectIdentifier.init))
@@ -806,10 +1058,20 @@ extension BrowserWindowController {
                 }
             }
             if let selected { controller.tabManager.select(selected) }
+            let restored = reopened.map(\.id)
             controller.sidebarUndo.registerUndo(withTarget: controller) { controller in
-                controller.closeManyWithUndo(reopened.compactMap { controller.tabManager.tabNow($0.id) })
+                let pages = restored.compactMap(controller.tabManager.tabNow)
+                if let pins { controller.closePickedTabs(pages, removingPins: pins) }
+                else { controller.closeManyWithUndo(pages) }
             }
             controller.sidebarUndo.setActionName(String(localized: "Close Tabs", comment: "Undo action name, shown in the Edit menu as Undo Close Tabs."))
+            if let pins {
+                // Undo restored the pins first. Ask for the whole selection before Redo
+                // runs either half, so Stay also keeps the pins and the Redo step.
+                controller.askBeforeReplay(requiring: nil, tabs: nil) { manager in
+                    pins.compactMap(manager.bookmarkTab(for:)) + restored.compactMap(manager.tabNow)
+                }
+            }
         }
         sidebarUndo.setActionName(String(localized: "Close Tabs", comment: "Undo action name, shown in the Edit menu as Undo Close Tabs."))
         done?()

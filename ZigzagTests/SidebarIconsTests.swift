@@ -1063,7 +1063,7 @@ struct SidebarIconsTests {
     /// Over the empty card the widened column's edge is drawn, a hairline and a shadow on the card's side, the window's
     /// height; beside a page there's none, one still loading too, and a page opened meanwhile takes over from it, the
     /// line fading (#1010).
-    @Test(arguments: [false, true])
+    @Test(.animationsOn, arguments: [false, true])
     func overTheSpacesSurfaceTheWidenedEdgeIsDrawn(_ onRight: Bool) async throws {
         let server = try ColorPageServer()
         defer { server.listener.cancel() }
@@ -1096,8 +1096,22 @@ struct SidebarIconsTests {
         settle(controller)
         let edge = onRight ? root.floatingFrame.minX : root.floatingFrame.maxX
         let piece = try #require(line.debugPieces.first)
-        #expect(piece.frame == NSRect(x: onRight ? edge - WidenedEdgeView.reach : edge, y: 0, width: WidenedEdgeView.reach, height: root.bounds.height), "\(piece.frame) at \(edge)")
+        let width = max(WidenedEdgeView.reach, root.card.currentCornerRadius + Tokens.Metric.hairline)
+        #expect(piece.frame == NSRect(x: onRight ? edge - width : edge, y: 0, width: width, height: root.bounds.height), "\(piece.frame) at \(edge)")
         #expect(piece.line == root.cgColor(Tokens.Color.panelEdge))
+        let path = try #require(line.debugOutline)
+        let radius = root.card.currentCornerRadius
+        let side = onRight ? piece.frame.width : 0
+        let tip = side + (onRight ? -radius : radius)
+        #expect(radius > 0)
+        #expect(abs(path.boundingBoxOfPath.width - radius) < 0.01)
+        #expect(abs(path.boundingBoxOfPath.height - root.bounds.height) < 0.01)
+        let stroke = path.copy(strokingWithWidth: 1, lineCap: .round, lineJoin: .round, miterLimit: 1)
+        for y in [CGFloat.zero, root.bounds.height] {
+            #expect(stroke.contains(CGPoint(x: tip, y: y)))
+            #expect(!stroke.contains(CGPoint(x: side, y: y)))
+        }
+        #expect(stroke.contains(CGPoint(x: side, y: root.bounds.midY)))
         #expect(root.hitTest(NSPoint(x: piece.frame.midX, y: 300)).map { !$0.isDescendant(of: line) } ?? true, "presses go to the page")
         // Stronger with Increase Contrast.
         Tokens.Contrast.debugOverride = true
@@ -2205,6 +2219,9 @@ struct SidebarIconsTests {
     @Test func aLookAtThePointerIsCheapOverALongList() async throws {
         let (controller, _, tabs, close) = try foldedWindow((1...200).map { "Tab \($0)" })
         defer { close() }
+        let buttons = InteractiveView.heldButtons
+        InteractiveView.heldButtons = { 0 }
+        defer { InteractiveView.heldButtons = buttons }
         let root = controller.root, sidebar = controller.sidebar
         settle(controller)
         controller.tabManager.select(tabs[0])
@@ -2218,8 +2235,11 @@ struct SidebarIconsTests {
         try #require(root.isSidebarFloatingVisible)
         settle(controller)
         let point = middle(row)
-        SidebarView.pointerInWindow = { point }
-        defer { SidebarView.pointerInWindow = nil; root.debugEdgePointer(nil) }
+        holdPointer(at: point, in: controller)
+        defer { releasePointer(in: controller) }
+        let content = try #require(controller.window?.contentView)
+        let hit = content.hitTest(content.superview?.convert(point, from: nil) ?? point)
+        try #require(hit?.isDescendant(of: row) == true)
         func median(_ work: () -> Void) -> Double {
             let clock = ContinuousClock()
             return (0..<300).map { _ in Double(clock.measure(work).components.attoseconds) / 1e15 }.sorted()[150]
@@ -2240,7 +2260,7 @@ struct SidebarIconsTests {
 
     /// Widened, the window's glass is under all of it, as under the open sidebar, borderless pages too, and back as it
     /// was once the column is home (#1028).
-    @Test(arguments: [false, true])
+    @Test(.animationsOn, arguments: [false, true])
     func theWidenedColumnHasTheGlassUnderAllOfIt(_ borderless: Bool) throws {
         try with(["addressBarPlace": "off", "borderlessPage": borderless]) {
             try window { controller, tabs in
@@ -2359,6 +2379,31 @@ struct SidebarIconsTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func theSelectedRowsShadowStaysAtItsEdge(_ onRight: Bool) throws {
+        Tokens.Motion.debugAnimationsOn = true
+        defer { Tokens.Motion.debugAnimationsOn = false }
+        try with(["addressBarPlace": "off", "sidebarOnRight": onRight]) {
+            try window(onRight: onRight) { controller, tabs in
+                fold(controller)
+                controller.window?.orderFrontRegardless()
+                let layer = try #require(controller.sidebar.list.row(for: tabs[2])?.layer)
+                try #require(layer.shadowOpacity > 0)
+                for show in [true, false] {
+                    controller.root.reveal(show)
+                    let move = try #require(layer.animation(forKey: "widen.shadowPath") as? CABasicAnimation)
+                    #expect(move.duration == (show ? Tokens.Motion.columnWiden : Tokens.Motion.columnTuck).duration)
+                    for value in [move.fromValue, move.toValue] {
+                        let path = try #require(value) as! CGPath
+                        let box = path.boundingBoxOfPath
+                        #expect(path.contains(CGPoint(x: box.midX, y: box.minY + 1)))
+                        #expect(!path.contains(CGPoint(x: box.midX, y: box.midY)))
+                    }
+                }
+            }
+        }
+    }
+
     /// Going back, the names fade first and the edge waits for them: none is ever cut by it. The rows' fills end the
     /// rows' inset short of the edge all the way, so they're the tiles when the column is laid out and nothing is
     /// left to vanish then (#1010).
@@ -2437,19 +2482,22 @@ struct SidebarIconsTests {
         Tokens.Motion.debugReduceMotion = true
         defer { Tokens.Motion.debugReduceMotion = false }
         try with(["addressBarPlace": "off"]) {
-            try window { controller, _ in
+            try window { controller, tabs in
                 fold(controller)
                 let root = controller.root
                 controller.window?.orderFrontRegardless()
+                let selected = try #require(controller.sidebar.list.row(for: tabs[2])?.layer)
                 root.reveal(true)
                 let layer = try #require(root.sidebarContainer.layer)
                 // Nothing travels: the widened column is there at once.
+                #expect(selected.animation(forKey: "widen.shadowPath") == nil)
                 #expect(layer.animation(forKey: "slide") == nil && layer.mask == nil)
                 #expect(root.sidebarContainer.frame == root.floatingFrame && controller.sidebar.isWidened)
                 #expect(root.layer?.animation(forKey: kCATransition) is CATransition, "a fade")
                 // Back, the column at once, on a fade.
                 root.reveal(false)
                 root.layoutSubtreeIfNeeded()
+                #expect(selected.animation(forKey: "widen.shadowPath") == nil)
                 #expect(root.sidebarContainer.frame == root.columnFrame && !controller.sidebar.isWidened)
                 #expect(root.layer?.animation(forKey: kCATransition) is CATransition && root.paneCards[0].layer?.mask == nil)
             }
@@ -2778,6 +2826,12 @@ struct SidebarIconsTests {
         defer { close() }
         let (second, other, theirs, closeSecond) = try foldedWindow(["X", "Y"], frame: NSRect(x: 700, y: 0, width: 640, height: 600), addressed: true)
         defer { closeSecond() }
+        // AppKit can fit a new window entirely on a small display, putting its column over the source.
+        let source = try #require(first.window), destination = try #require(second.window as? BrowserWindow)
+        destination.isParked = true
+        destination.setFrameOrigin(NSPoint(x: source.frame.maxX + 60, y: source.frame.minY))
+        destination.isParked = false
+        try #require(!source.frame.intersects(destination.frame))
         settle(first)
         settle(second)
         let start = try grab({ first.sidebar.list.row(for: tabs[1]) }, out: out, in: first)
@@ -3266,6 +3320,7 @@ struct SidebarIconsTests {
                 fold(controller)
                 let root = controller.root, sidebar = controller.sidebar
                 defer { root.debugEdgePointer(nil) }
+                root.debugEdgePointer(NSPoint(x: 20, y: root.bounds.midY))
                 root.reveal(true)
                 settle(controller)
                 let parts = sidebar.debugWidenedParts
@@ -3354,6 +3409,8 @@ struct SidebarIconsTests {
                 fold(controller)
                 let root = controller.root, sidebar = controller.sidebar
                 controller.window?.orderFrontRegardless()
+                root.debugEdgePointer(NSPoint(x: onRight ? root.bounds.maxX - 20 : 20, y: root.bounds.midY))
+                defer { root.debugEdgePointer(nil) }
                 root.reveal(true)
                 settle(controller)
                 try #require(sidebar.isWidened)
@@ -3362,6 +3419,7 @@ struct SidebarIconsTests {
                 root.debugTuck(progress: 1)
                 let landed = parts.map { $0.convert($0.bounds, to: nil) }
                 root.debugTuck(progress: nil)
+                root.debugEdgePointer(NSPoint(x: root.bounds.midX, y: root.bounds.midY))
                 root.reveal(false)
                 settle(controller)
                 pump(0.3)

@@ -4,7 +4,7 @@ import WebKit
 @testable import Zigzag
 
 /// The mini player docked in the sidebar (#711): the same card above its tab's now-playing row, floating again
-/// whenever there's no sidebar to sit in. The video in these is a muted canvas stream.
+/// whenever there's no sidebar to sit in. The test pages play muted streams or silent movies.
 @MainActor
 @Suite(.serialized)
 struct MiniPlayerDockTests {
@@ -1362,15 +1362,19 @@ struct MiniPlayerDockTests {
                 let asked = player.debugStillsAsked, used = player.debugStillsUsed, dropped = player.debugStillsDropped
                 manager.select(other)
                 try await wait("a still is asked for (\(round))", seconds: 2) { player.debugStillsAsked > asked || !player.holds(tab) }
-                guard player.debugStillsAsked > asked else { manager.select(tab); continue }
+                guard player.debugStillsAsked > asked else {
+                    // A card can go live without a still. Start the next switch on the video tab.
+                    manager.select(tab)
+                    continue
+                }
                 inFlight += 1
                 // Gone while WebKit is still making it.
                 if round.isMultiple(of: 2) { manager.select(tab) } else { player.close(); manager.select(tab) }
                 #expect(player.card == nil)
                 try await wait("the still comes (\(round))", seconds: 2) { player.debugStillsUsed + player.debugStillsDropped > used + dropped }
                 #expect(player.debugStillsUsed == used && player.debugStillsDropped == dropped + 1, "a still was used on a card that had gone")
-                // Closing the card paused it.
-                _ = try await tab.webView?.callAsyncJavaScript("document.getElementById('v').play(); return true", contentWorld: .page)
+                // Closing the card paused it. Wait for playback before trusting a cached report.
+                _ = try await tab.webView?.callAsyncJavaScript("await document.getElementById('v').play(); return true", contentWorld: .page)
                 try await wait("the video plays again (\(round))") {
                     tab.webView.flatMap { PageVideos.shared.frames(in: $0).first(where: \.isMain)?.videos.first }?.isPlaying == true
                 }
@@ -1626,18 +1630,66 @@ struct MiniPlayerDockTests {
         try await body(controller, manager, tab, webView)
     }
 
-    @Test(.enabled("Needs a page canvas that draws") { await MiniPlayerPageTests.canvasDraws() })
-    func leavingRightAfterPressingPlayTakesTheVideo() async throws {
+    @Test(.enabled("Needs a page canvas that draws") { await MiniPlayerPageTests.canvasDraws() }, arguments: [false, true])
+    func leavingRightAfterPressingPlayTakesTheVideo(beforeFirstReport: Bool) async throws {
         for docked in [false, true] {
             try await pressedPlayer(Self.fullPlayer, docked: docked) { controller, manager, tab, webView in
-                // Away at once: the page hasn't said it plays yet.
-                let said = PageVideos.shared.frames(in: webView).first(where: \.isMain)?.videos.first
-                print("MiniPlayerDockTests right after the press: said \(String(describing: said))")
+                // Switch in the same turn as Play, before even a paused-player report is available.
+                if beforeFirstReport {
+                    PageVideos.shared.forget(webView)
+                    #expect(PageVideos.shared.frames(in: webView).isEmpty)
+                }
                 let other = manager.newTab(url: URL(string: "about:blank")!, spaceID: Library.shared.spaces[0].id, select: false)
                 manager.select(other)
+                if beforeFirstReport && docked {
+                    // The first look must not release the page parked by the second one.
+                    manager.select(tab)
+                    manager.select(other)
+                }
                 try await wait("\(docked): the video follows") { controller.miniPlayer.holds(tab) }
                 if docked { try await wait("docked") { controller.miniPlayer.card?.isDocked == true } }
             }
+        }
+    }
+
+    @Test func clearingImmediatelyAfterSwitchingStillAsksTheDraft() async throws {
+        let draft = """
+        <!doctype html><p>Draft</p>
+        <script>addEventListener('beforeunload', e => { e.preventDefault(); e.returnValue = ''; });</script>
+        """
+        try await pressedPlayer(draft, docked: false) { controller, manager, tab, webView in
+            PageVideos.shared.forget(webView)
+            let other = manager.newTab(url: URL(string: "about:blank")!, spaceID: tab.spaceID, select: false)
+            manager.select(other)
+            try #require(tab.isCheckingForVideo)
+            controller.listClearTabs()
+            defer { if PageDialogSheet.isUp(on: webView) { PageDialogSheet.debugCancel() } }
+            try await wait("Clear asks the draft") { PageDialogSheet.isUp(on: webView) && manager.selectedTab === tab }
+            PageDialogSheet.debugCancel()
+            try await wait("Stay keeps the draft") { !PageDialogSheet.isUp(on: webView) }
+            #expect(!tab.isClosed && !other.isClosed)
+        }
+    }
+
+    @Test func leavingAfterClickingAnOrdinaryPageDoesNotPollIt() async throws {
+        try await pressedPlayer("<!doctype html><p>Plain page</p>", docked: false) { controller, manager, tab, webView in
+            _ = try await webView.callAsyncJavaScript("""
+                const report = window.__zigzagVideos.report;
+                window.probes = 0;
+                window.__zigzagVideos.report = (...args) => { window.probes++; return report(...args); };
+                return true;
+                """, arguments: [:], in: nil, contentWorld: .defaultClient)
+            PageVideos.shared.forget(webView)
+            let other = manager.newTab(url: URL(string: "about:blank")!, spaceID: Library.shared.spaces[0].id, select: false)
+            manager.select(other)
+            #expect(tab.isKeptForSound)
+            #expect(manager.tabsToClear(in: tab.spaceID).tabs.contains { $0 === tab })
+            try await wait("the empty page is released") { !tab.isKeptForSound }
+            let probes: Any? = try await webView.callAsyncJavaScript("return window.probes", arguments: [:], in: nil, contentWorld: .defaultClient)
+            let count = try #require(probes as? Int)
+            #expect(count == 1)
+            #expect(PageVideos.shared.reportedAt(in: webView) == nil)
+            #expect(!controller.miniPlayer.holds(tab))
         }
     }
 
@@ -1682,14 +1734,12 @@ struct MiniPlayerDockTests {
     </script>
     """
 
-    /// Thirty seconds of one color, with a sound track of silence.
-    private static let shortClip = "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IAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwAAAnIGBf//btxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjUgcjMyMjIgYjM1NjA1YSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjUgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0xNiBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgxOjB4MTMxIG1lPXVtaCBzdWJtZT0xMCBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0xIG1lX3JhbmdlPTI0IGNocm9tYV9tZT0xIHRyZWxsaXM9MiA4eDhkY3Q9MCBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0tMiB0aHJlYWRzPTIgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0wIHdlaWdodHA9MCBrZXlpbnQ9MjUwIGtleWludF9taW49MSBzY2VuZWN1dD00MCBpbnRyYV9yZWZyZXNoPTAgcmNfbG9va2FoZWFkPTYwIHJjPWNyZiBtYnRyZWU9MSBjcmY9MjMuMCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBzdGVwPTQgaXBfcmF0aW89MS40MCBhcT0xOjEuMDAAgAAAADNliIIC/iMUAAWE44AAnDRwABKHk5OTk5OTk666666666666666666666666666666668AAAAAHQZocBfwUwAAAAAdBmioBfwUwAAAAB0GaOwF/BTAAAAAHQZpJAF/BTAAAAAdBmllAX8FMAAAAB0GaaYBfwUwAAAAHQZp5wF/BTAAAAAdBmoiAF/BTAAAAB0GamJAX8FMAAAAHQZqooBfwUwAAAAdBmriwF/BTAAAAB0GayMAX8FMAAAAHQZrY0BfwUwAAAAdBmujgF/BTAAAAB0Ga+PAX8FMAAAAHQZsAC/gpgAAAAAdBmxAL+CmAAAAAB0GbIAv4KYAAAAAHQZswC/gpgAEYIAcAAAAHQZtAC/gpgAEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHAAAAB0GbUAv4KYABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHAAAAB0GbYAv4KYABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwAAAAdBm3AL+CmAARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAHQZuAC/gpgAEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHAAAAB0GbkAv4KYABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwAAAAdBm6AL+CmAARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwAAAAdBm7AL+CmAARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAHQZvAC3gpgAEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHAAAAB0Gb0Ar4KYABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBw=="
-    /// A watch page playing that clip by itself.
     private static let shortPlayer = """
     <!doctype html><title>Short - Tube</title>\(playerStyle)<video id='v' playsinline></video>
     <script>
-    const bytes = Uint8Array.from(atob('\(shortClip)'), (ch) => ch.charCodeAt(0));
-    const v = document.getElementById('v'); v.src = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' })); v.play();
+    const v = document.getElementById('v');
+    \(TestMovie.source)
+    changeVideo(); v.play();
     </script>
     """
 
@@ -1725,7 +1775,7 @@ struct MiniPlayerDockTests {
         let player = controller.miniPlayer
         try await Session.waitUntilLoaded(tab)
         let window = try #require(controller.window)
-        var shownAfter: [Double] = [], holds: [Double] = [], starts: [Double] = []
+        var visibleAfter: [Double] = [], shownAfter: [Double] = [], holds: [Double] = [], starts: [Double] = []
         defer { player.debugRevealed = nil }
         for round in 0..<times {
             let docked = round.isMultiple(of: 2)
@@ -1750,35 +1800,44 @@ struct MiniPlayerDockTests {
             #expect(video.isWatched() == oldRule, "\(what): \(video)")
             let own = MainThreadTime()
             defer { own.stop() }
-            var shown: Date?, ownAtShown = 0.0, still = false
-            player.debugRevealed = { shown = Date(); ownAtShown = own.now; still = player.card?.debugStill != nil }
+            var shown: TimeInterval?, ownAtShown = 0.0, still = false
+            player.debugRevealed = { shown = CACurrentMediaTime(); ownAtShown = own.now; still = player.card?.debugStill != nil }
             let heard = tab.isPlayingAudio, looks = player.debugSecondLooks
             let watch = MainThreadWatch()
             watch.start()
-            let left = Date(), ownAtLeft = own.now
+            let left = CACurrentMediaTime(), ownAtLeft = own.now
             manager.select(other)
-            let switched = Date().timeIntervalSince(left)
-            try await wait("\(what): the first leave shows the video", seconds: 1) { player.holds(tab) && shown != nil }
+            let switched = CACurrentMediaTime() - left
+            // The callback records the reveal request. Sample the presentation layer separately,
+            // including on machines that can't run the canvas test with animations enabled.
+            while CACurrentMediaTime() - left - switched < 1 {
+                if shown != nil, player.holds(tab), (player.card?.layer?.presentation()?.opacity ?? 0) > 0 { break }
+                try await Task.sleep(for: .milliseconds(8))
+            }
+            let visible = CACurrentMediaTime() - left - switched
             let held = await watch.stop()
-            // On screen within a tenth of a second, where the choice says, with a picture in it.
-            let took = shown.map { $0.timeIntervalSince(left) } ?? 9
+            #expect(visible < 0.1, "\(what): first visible frame \(Int(visible * 1000)) ms after the switch")
+            visibleAfter.append(visible)
+            let took = shown.map { $0 - left } ?? 9
+            let afterSwitch = max(0, took - switched)
             shownAfter.append(took)
             let how = "the tab \(heard ? "heard" : "not heard yet") as you left, \(player.debugSecondLooks > looks ? "the page asked again" : "shown at once"), \(still ? "a still" : "no still") in its first frame"
             holds.append(held)
             starts.append(player.debugStartCPU)
-            // The main thread's wait for a CPU until it showed: time a busy Mac took, not the player.
+            // Wall time outside main-thread CPU includes asynchronous work and scheduling delays.
             let kept = shown.map { _ in took - (ownAtShown - ownAtLeft) } ?? 0
-            // Within a tenth of a second, unless the switch itself held the main thread (a page with a video in a
-            // layer of its own holds it as it leaves the window's page area, longer on a busy Mac), or the Mac kept
-            // the main thread waiting for a CPU. The median of the rounds below has no excuse.
-            let detail = "\(how); the switch took \(Int(switched * 1000)) ms, the main thread was held \(Int(held * 1000)) ms at most, kept waiting for a CPU \(Int(kept * 1000)) ms"
-            if took >= 0.1 { print("MiniPlayerDockTests first leave \(what): on screen after \(Int(took * 1000)) ms, \(detail)") }
-            // Only a hold from outside the player excuses it: its own work as it starts is taken off.
-            #expect(took < 0.1 || held - player.debugStartTime > 0.05 || kept > 0.05, "\(what): the card showed after \(Int(took * 1000)) ms (\(detail), the player's own start \(Int(player.debugStartTime * 1000)) ms)")
+            let detail = "\(how); the switch took \(Int(switched * 1000)) ms, reveal took another \(Int(afterSwitch * 1000)) ms, the main thread was held \(Int(held * 1000)) ms at most, outside main-thread CPU time \(Int(kept * 1000)) ms"
+            if took >= 0.1 { print("MiniPlayerDockTests first leave \(what): reveal requested after \(Int(took * 1000)) ms, \(detail)") }
+            // The spec starts at switch completion. Keep the stricter end-to-end budget below.
+            #expect(afterSwitch < 0.1, "\(what): \(detail)")
+            // Keep the separate end-to-end limit for switches without long holds or waits.
+            #expect(took < 0.1 || held - player.debugStartTime > 0.05 || kept > 0.05, "\(what): reveal requested after \(Int(took * 1000)) ms (\(detail), the player's own start \(Int(player.debugStartTime * 1000)) ms)")
             // The player's own start in the main thread's own time; its wall time only as a hang guard.
             #expect(player.debugStartCPU < 0.03, "\(what): the player held the switch \(Int(player.debugStartCPU * 1000)) ms of the main thread")
             #expect(player.debugStartTime < 0.25, "\(what): the player held the switch \(Int(player.debugStartTime * 1000)) ms")
             #expect(player.isDocked == docked && player.card?.isDocked == docked && cardShows(player), "\(what)")
+            let card = try #require(player.card)
+            #expect(card.debugFirstWindow === card.window, "\(what): the card went through another window")
             #expect(player.card?.debugStill != nil || player.debugShowsLive || player.card?.debugPlaceholderShows == true, "\(what): the card showed with nothing in it")
             #expect(player.holds(tab) && manager.selectedTab === other, "\(what)")
             // Its page goes into the card once you've stayed away.
@@ -1791,11 +1850,11 @@ struct MiniPlayerDockTests {
         // A video you can hear makes the test host the Mac's Now Playing app while it plays.
         _ = try? await tab.webView?.callAsyncJavaScript("document.querySelectorAll('video').forEach((v) => v.pause()); return true", contentWorld: .page)
         let sorted = shownAfter.sorted()
-        print("MiniPlayerDockTests first leave \(name): card on screen after \(sorted.map { Int($0 * 1000) }) ms, median \(Int((sorted.isEmpty ? 0 : sorted[sorted.count / 2]) * 1000)) ms; the main thread held \(Int((holds.max() ?? 0) * 1000)) ms at most; starts \(starts.sorted().map { Int($0 * 1000) }) ms of CPU")
-        // Over the rounds, with no excuse: the card typically on screen within a tenth of a second, and the player's
+        print("MiniPlayerDockTests first leave \(name): first visible frame after switch \(visibleAfter.sorted().map { Int($0 * 1000) }) ms, reveal requested from selection start after \(sorted.map { Int($0 * 1000) }) ms, median \(Int((sorted.isEmpty ? 0 : sorted[sorted.count / 2]) * 1000)) ms; the main thread held \(Int((holds.max() ?? 0) * 1000)) ms at most; starts \(starts.sorted().map { Int($0 * 1000) }) ms of CPU")
+        // Over the rounds, with no excuse: the reveal typically requested within a tenth of a second, and the player's
         // start within a frame of the main thread's own time, floating and docked alike.
         if times >= 5 {
-            #expect(sorted[sorted.count / 2] < 0.1, "\(name): the card showed after \(Int(sorted[sorted.count / 2] * 1000)) ms, the median")
+            #expect(sorted[sorted.count / 2] < 0.1, "\(name): reveal requested after \(Int(sorted[sorted.count / 2] * 1000)) ms, the median")
             let start = starts.sorted()[starts.count / 2]
             #expect(start < 1.0 / 60, "\(name): the player's start took \(Int(start * 1000)) ms of the main thread, the median")
         }
@@ -2379,50 +2438,54 @@ struct MiniPlayerDockTests {
             try await beforeLeaving(docked: docked, reduceMotion: false) { session, player, other in
                 let tab = session.tab, sidebar = session.controller.sidebar
                 sidebar.layoutSubtreeIfNeeded()
-                struct First { var at: Date; var own: Double; var frame: NSRect; var still: (red: CGFloat, green: CGFloat, blue: CGFloat)?; var docked: Bool }
+                struct First { var at: TimeInterval; var own: Double; var frame: NSRect; var still: (red: CGFloat, green: CGFloat, blue: CGFloat)?; var docked: Bool }
                 var first: First?
                 let own = MainThreadTime()
                 defer { own.stop() }
                 player.debugRevealed = {
                     guard let card = player.card else { return }
-                    first = First(at: Date(), own: own.now, frame: card.globalFrame, still: card.debugStill.map { self.middle(of: $0.image) }, docked: card.isDocked)
+                    first = First(at: CACurrentMediaTime(), own: own.now, frame: card.globalFrame, still: card.debugStill.map { self.middle(of: $0.image) }, docked: card.isDocked)
                 }
                 defer { player.debugRevealed = nil }
                 struct Sample { var at: Double; var frame: NSRect; var size: CGSize; var opacity: Float; var still: Bool; var live: Bool; var showsLive: Bool }
                 var samples: [Sample] = []
                 let watch = MainThreadWatch()
                 watch.start()
-                let left = Date(), ownAtLeft = own.now
+                let left = CACurrentMediaTime(), ownAtLeft = own.now
                 session.manager.select(other)
-                let switched = Date().timeIntervalSince(left)
+                let switched = CACurrentMediaTime() - left
                 var held = 0.0, watching = true
-                while Date().timeIntervalSince(left) < 1.2 {
-                    if watching, Date().timeIntervalSince(left) > 0.15 {
+                while CACurrentMediaTime() - left < 1.2 {
+                    if watching, CACurrentMediaTime() - left > 0.15 {
                         watching = false
                         held = await watch.stop()
                     }
                     if let card = player.card, !player.debugCardHidden {
-                        samples.append(Sample(at: Date().timeIntervalSince(left), frame: card.globalFrame, size: card.bounds.size,
-                                              opacity: card.layer?.presentation()?.opacity ?? card.layer?.opacity ?? 0,
+                        samples.append(Sample(at: CACurrentMediaTime() - left, frame: card.globalFrame, size: card.bounds.size,
+                                              opacity: card.layer?.presentation()?.opacity ?? 0,
                                               still: card.debugStill != nil, live: player.isLive, showsLive: player.debugShowsLive))
                     }
                     try await Task.sleep(for: .milliseconds(8))
                 }
                 let shown = try #require(first, "\(docked): the card never showed")
                 let last = try #require(samples.last)
-                let after = shown.at.timeIntervalSince(left)
+                let after = shown.at - left
+                // The reveal callback schedules the animation. Check the first nontransparent frame separately.
+                let visible = try #require(samples.first { $0.opacity > 0 })
+                let visibleDelay = visible.at - switched
+                #expect(visibleDelay < 0.1, "\(docked): first visible frame \(Int(visibleDelay * 1000)) ms after the switch")
                 let solid = samples.first { $0.opacity > 0.99 }?.at ?? 9
                 let took = samples.first { $0.live }?.at ?? 9, handed = samples.first { $0.showsLive }?.at ?? 9
-                print("MiniPlayerDockTests at once \(docked ? "docked" : "floating"): switch \(Int(switched * 1000)) ms, the main thread held \(Int(held * 1000)) ms at most, start \(Int(player.debugStartTime * 1000)) ms (CPU \(Int(player.debugStartCPU * 1000)) ms), card on screen after \(Int(after * 1000)) ms, solid after \(Int(solid * 1000)) ms, page taken at \(Int(took * 1000)) ms, live at \(Int(handed * 1000)) ms, still \(String(describing: shown.still)), frame \(shown.frame)")
-                // On screen within a tenth of a second, where the choice says, and solid within a fifth of a second of that.
-                // Unless the switch itself held the main thread, as a busy Mac makes it, or the Mac kept the main
-                // thread waiting for a CPU.
+                print("MiniPlayerDockTests at once \(docked ? "docked" : "floating"): switch \(Int(switched * 1000)) ms, the main thread held \(Int(held * 1000)) ms at most, start \(Int(player.debugStartTime * 1000)) ms (CPU \(Int(player.debugStartCPU * 1000)) ms), fade scheduled after \(Int(after * 1000)) ms, visible \(Int(visibleDelay * 1000)) ms after switch, solid after \(Int(solid * 1000)) ms, page taken at \(Int(took * 1000)) ms, live at \(Int(handed * 1000)) ms, still \(String(describing: shown.still)), frame \(shown.frame)")
+                // The end-to-end budget also includes time spent selecting the tab.
                 let kept = after - (shown.own - ownAtLeft)
                 let busy = held - player.debugStartTime > 0.05 || kept > 0.05
                 // The player's own start in the main thread's own time; its wall time only as a hang guard.
                 #expect(player.debugStartCPU < 0.03, "\(docked): the player held the switch \(Int(player.debugStartCPU * 1000)) ms of the main thread")
                 #expect(player.debugStartTime < 0.25, "\(docked): the player held the switch \(Int(player.debugStartTime * 1000)) ms")
-                #expect(after < 0.1 || busy, "\(docked): the card showed after \(Int(after * 1000)) ms, the main thread held \(Int(held * 1000)) ms, kept waiting for a CPU \(Int(kept * 1000)) ms")
+                let afterSwitch = max(0, after - switched)
+                #expect(afterSwitch < 0.1, "\(docked): reveal requested \(Int(afterSwitch * 1000)) ms after the switch")
+                #expect(after < 0.1 || busy, "\(docked): reveal requested after \(Int(after * 1000)) ms, the main thread held \(Int(held * 1000)) ms, outside main-thread CPU time \(Int(kept * 1000)) ms")
                 #expect(shown.docked == docked && player.isDocked == docked, "\(docked)")
                 #expect(solid - after <= 0.2, "\(docked): solid \(Int((solid - after) * 1000)) ms after it showed")
                 // A picture from its first frame: a still of the video, which is never black.
@@ -2530,7 +2593,7 @@ struct MiniPlayerDockTests {
             let switchTime = CACurrentMediaTime() - began
             struct Sample { var dock: CGRect?; var shown: Float; var row: CGRect?; var rowAlpha: Float; var caption: Bool?; var listBottom: CGFloat; var panel: Bool }
             var samples: [Sample] = []
-            func shown(_ view: NSView?) -> (CGRect?, Float) {
+            @MainActor func shown(_ view: NSView?) -> (CGRect?, Float) {
                 guard let view, let layer = view.layer else { return (nil, 0) }
                 let p = layer.presentation() ?? layer
                 return (p.frame, p.opacity * Float(view.alphaValue))

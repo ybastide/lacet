@@ -8,9 +8,123 @@ import AppKit
 ///
 /// Pages can add tools at the trailing end (`accessory`), after the address. With the address in the sidebar, the bar
 /// holds only those.
+/// The bar's height, from Settings › Appearance › Top bar size (#495). Full is Zigzag's usual 44pt line; Compact
+/// brings it down to the controls' own height, while still fitting the address at every Sidebar size and clearing a
+/// notched display's top.
+enum TopBarSize: String, CaseIterable {
+    case full, compact
+
+    var title: String {
+        switch self {
+        case .full: String(localized: "Full", comment: "A choice for “Top bar size” in Settings › Appearance: the bar's usual height.")
+        case .compact: String(localized: "Compact", comment: "A choice for “Top bar size” in Settings › Appearance: a shorter bar with its controls closer to the top.")
+        }
+    }
+
+    /// The preset nearest `height`. A tie goes to Full, matching double-clicking the bar's grip.
+    static func nearest(to height: CGFloat, in geometry: TopBarGeometry) -> TopBarSize {
+        abs(height - geometry.fullHeight) <= abs(height - geometry.compactHeight) ? .full : .compact
+    }
+}
+
+/// One bar's measured height for its own window: Full is Zigzag's usual side of the traffic lights' line; Compact
+/// fits the controls, the address at the Sidebar size set, and the display/window chrome this bar is drawn under.
+struct TopBarGeometry: Equatable {
+    let size: TopBarSize
+    let fullHeight: CGFloat
+    let compactHeight: CGFloat
+    let height: CGFloat
+
+    var midY: CGFloat { height / 2 }
+    var canResize: Bool { fullHeight - compactHeight >= 1 }
+
+    func height(for size: TopBarSize) -> CGFloat { size == .compact ? compactHeight : fullHeight }
+
+    /// The same geometry at a clamped height, keeping the measured presets and the stored size.
+    func with(height: CGFloat) -> TopBarGeometry {
+        TopBarGeometry(size: size, fullHeight: fullHeight, compactHeight: compactHeight,
+                       height: min(fullHeight, max(compactHeight, height)))
+    }
+}
+
+/// Distance above Compact to hide the bar, or down from the press to pull it back out.
+enum TopBarCollapseDrag {
+    static let threshold: CGFloat = 8
+}
+
+/// The release animation's arithmetic: how long a release takes, and where the bar is part way through it.
+enum TopBarSettle {
+    static func duration(reduceMotion: Bool = Tokens.Motion.reduceMotion) -> TimeInterval {
+        reduceMotion ? 0 : Tokens.Motion.Role.state.duration(reduceMotion: false)
+    }
+
+    static func height(from: CGFloat, to: CGFloat, progress: CGFloat) -> CGFloat {
+        from + (to - from) * min(max(progress, 0), 1)
+    }
+}
+
 final class TopBarView: NSView {
-    /// Twice the traffic lights' center line: the lights, the sidebar's toggle and everything here sit on one line.
-    static let height: CGFloat = Tokens.Sidebar.lightsCenter * 2
+    /// Settings › Appearance › Top bar size (#495). Full until changed.
+    static let sizeKey = "TopBarSize"
+    static let sizeChanged = Notification.Name("TopBarSizeChanged")
+    static var size: TopBarSize {
+        get { UserDefaults.standard.string(forKey: sizeKey).flatMap(TopBarSize.init(rawValue:)) ?? .full }
+        set {
+            guard newValue != size else { return }
+            UserDefaults.standard.set(newValue.rawValue, forKey: sizeKey)
+            NotificationCenter.default.post(name: sizeChanged, object: nil)
+        }
+    }
+    static var isCompact: Bool { size == .compact }
+
+    /// One active drag's layout-only height per window. Never written to defaults.
+    private static var previews: [ObjectIdentifier: CGFloat] = [:]
+    private var previewKey: ObjectIdentifier?
+
+    /// The bar's height while a drag or its release animation is in flight; layout only, never persisted.
+    var previewHeight: CGFloat? {
+        didSet {
+            guard previewHeight != oldValue else { return }
+            updatePreview()
+            needsLayout = true
+        }
+    }
+
+    private func updatePreview() {
+        guard let key = previewKey else { return }
+        if let previewHeight { Self.previews[key] = previewHeight } else { Self.previews.removeValue(forKey: key) }
+    }
+
+    /// The bar's geometry for a window: Compact clears the window's own display notch and native chrome inset rather
+    /// than the largest inset found on any attached screen. With no window, only the controls and address count.
+    static func geometry(for window: NSWindow?) -> TopBarGeometry {
+        let measured = geometry(screenInset: window?.screen?.safeAreaInsets.top ?? 0,
+                                chromeInset: window?.contentView?.safeAreaInsets.top ?? 0)
+        guard let window, let preview = previews[ObjectIdentifier(window)] else { return measured }
+        return measured.with(height: preview)
+    }
+
+    /// This bar's geometry, including any preview while dragging even before the view enters a window.
+    var barGeometry: TopBarGeometry {
+        let measured = Self.geometry(for: window)
+        guard let previewHeight else { return measured }
+        return measured.with(height: previewHeight)
+    }
+
+    /// A bar's geometry for measured insets. `screenInset` is the display's notch/safe-area top; `chromeInset` is the
+    /// window's native titlebar safe area. Both are points from the top of the window.
+    static func geometry(size: TopBarSize = TopBarView.size, screenInset: CGFloat = 0, chromeInset: CGFloat = 0) -> TopBarGeometry {
+        let full = max(Tokens.Sidebar.lightsCenter * 2, Tokens.Sidebar.addressHeight + 6, chromeInset)
+        let compact = min(full, max(36, Tokens.Sidebar.addressHeight + 4, screenInset, chromeInset))
+        return TopBarGeometry(size: size, fullHeight: full, compactHeight: compact, height: size == .compact ? compact : full)
+    }
+
+    /// The bar's height with no window measurement; views with a window use `geometry(for:)`.
+    static var height: CGFloat { geometry().height }
+    /// The bar's middle line, from its top: where its controls and a split pane's lifted strip center.
+    static var midY: CGFloat { geometry().midY }
+    static var fullHeight: CGFloat { geometry().fullHeight }
+    static var compactHeight: CGFloat { geometry().compactHeight }
 
     /// The chrome metrics for this bar's lights: `lightsX` where they start from its leading edge, and the measured
     /// `trafficLightsWidth` they take there (0 while they're elsewhere or in full screen's own title bar).
@@ -113,8 +227,10 @@ final class TopBarView: NSView {
     /// The middle of the control at the bar's leading end (the sidebar's toggle, or Back), from the bar's leading
     /// edge; nil with none there. The bookmarks bar's first icon goes under it.
     var leadingControlMidX: CGFloat? {
+        let height = barGeometry.height
         let laid = Self.frames(width: bounds.width, buttons: buttons.count, sidebarButton: showsSidebarButton, onRight: sidebarOnRight,
-                               trafficLightsWidth: chrome.trafficLightsWidth, lightsX: chrome.lightsX, leadingInset: leadingInset, trailingInset: trailingInset)
+                               trafficLightsWidth: chrome.trafficLightsWidth, lightsX: chrome.lightsX, leadingInset: leadingInset, trailingInset: trailingInset,
+                               height: height)
         if showsSidebarButton, !sidebarOnRight, let toggle = laid.sidebarButton { return toggle.midX }
         return holdsAddress ? laid.buttons.first?.midX : nil
     }
@@ -165,6 +281,7 @@ final class TopBarView: NSView {
     }
     private let groundView = BarGround()
     private let foot = BarGround(color: Tokens.Color.cardEdge)
+    let grip = TopBarGripView()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -173,6 +290,7 @@ final class TopBarView: NSView {
         foot.isHidden = true
         addSubview(groundView)
         addSubview(foot)
+        addSubview(grip)
         sidebarButton.isHidden = true
         addSubview(sidebarButton)
         addSubview(pill)
@@ -190,9 +308,19 @@ final class TopBarView: NSView {
     }
     private var sizeObserver: NSObjectProtocol?
     private var optionsObserver: NSObjectProtocol?
-    isolated deinit { [sizeObserver, optionsObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver) }
+    isolated deinit {
+        [sizeObserver, optionsObserver].compactMap { $0 }.forEach(NotificationCenter.default.removeObserver)
+        if let previewKey { Self.previews.removeValue(forKey: previewKey) }
+    }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let previewKey { Self.previews.removeValue(forKey: previewKey) }
+        previewKey = window.map(ObjectIdentifier.init)
+        updatePreview()
+    }
 
     nonisolated override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { true }
@@ -250,7 +378,8 @@ final class TopBarView: NSView {
     /// field's width; `wide`: to Address bar width's Wide.
     static func frames(width: CGFloat, buttons: Int, sidebarButton: Bool = false, onRight: Bool = false, trafficLightsWidth: CGFloat,
                        lightsX: CGFloat = Tokens.Sidebar.lightsX, leadingInset: CGFloat = Tokens.Sidebar.edge, trailingInset: CGFloat, accessory: CGFloat = 0,
-                       addressWidth: CGFloat? = nil, pill: CGFloat? = nil, pillCenter: CGFloat? = nil, onCard: Bool = false, wide: Bool = false) -> Frames {
+                       addressWidth: CGFloat? = nil, pill: CGFloat? = nil, pillCenter: CGFloat? = nil, onCard: Bool = false, wide: Bool = false,
+                       height: CGFloat = TopBarView.height) -> Frames {
         let mid = height / 2, b = Tokens.Sidebar.button
         let leads = sidebarButton && !onRight
         var x = leadX(sidebarButton: leads, trafficLightsWidth: trafficLightsWidth, lightsX: lightsX, leadingInset: leadingInset)
@@ -260,7 +389,7 @@ final class TopBarView: NSView {
         }
         let first = leads ? next() : nil
         let rects = (0..<buttons).map { _ in next() }
-        let last = sidebarButton && onRight ? trailingToggle(width: width) : nil
+        let last = sidebarButton && onRight ? trailingToggle(width: width, height: height) : nil
         // The gap is after what stands before it: with nothing there, the tools start at the inset they end at.
         let start = x + (leads || buttons > 0 || trafficLightsWidth > 0 ? Tokens.Space.x2 : 0), h = Tokens.Sidebar.addressHeight
         let end = min(width - trailingInset, last.map { $0.minX - Tokens.Space.x2 } ?? .infinity)
@@ -279,7 +408,7 @@ final class TopBarView: NSView {
     /// The toggle at the bar's trailing end, for a sidebar on the right: `Sidebar.edge` in from the window's edge
     /// (the bar reaches it while the sidebar is hidden), where the sidebar's own sits in its top row
     /// (`SidebarView.topRowFrames`), so it stays put as the sidebar comes and goes, framed or not.
-    private static func trailingToggle(width: CGFloat) -> NSRect {
+    private static func trailingToggle(width: CGFloat, height: CGFloat = TopBarView.height) -> NSRect {
         let b = Tokens.Sidebar.button
         return NSRect(x: width - Tokens.Sidebar.edge - b, y: height / 2 - b / 2, width: b, height: b)
     }
@@ -331,6 +460,7 @@ final class TopBarView: NSView {
             strip.isInBar = true
             strip.isHidden = false
         }
+        if !strips.isEmpty { addSubview(grip, positioned: .above, relativeTo: nil) }
         if strips != self.strips || panes != stripPanes { needsLayout = true }
         self.strips = strips
         stripPanes = panes
@@ -350,11 +480,12 @@ final class TopBarView: NSView {
     /// own would be. For a sidebar on the right the toggle is at the row's trailing end instead (`frames`), and the
     /// last strip ends where it starts.
     static func stripFrames(panes: [ClosedRange<CGFloat>], sidebarButton: Bool = false, onRight: Bool = false, width: CGFloat = 0,
-                            trafficLightsWidth: CGFloat, lightsX: CGFloat = Tokens.Sidebar.lightsX, leadingInset: CGFloat, inset: CGFloat) -> [Strip] {
+                            trafficLightsWidth: CGFloat, lightsX: CGFloat = Tokens.Sidebar.lightsX, leadingInset: CGFloat, inset: CGFloat,
+                            height: CGFloat = TopBarView.height) -> [Strip] {
         let leads = sidebarButton && !onRight
         let start = leadX(sidebarButton: leads, trafficLightsWidth: trafficLightsWidth, lightsX: lightsX, leadingInset: leadingInset)
             + (leads ? Tokens.Sidebar.button : 0)
-        let end = sidebarButton && onRight ? trailingToggle(width: width).minX : .infinity
+        let end = sidebarButton && onRight ? trailingToggle(width: width, height: height).minX : .infinity
         return panes.map { pane in
             let minX = max(pane.lowerBound + inset, start), maxX = max(minX, min(pane.upperBound - inset, end))
             return Strip(frame: NSRect(x: minX, y: 0, width: maxX - minX, height: height),
@@ -374,11 +505,13 @@ final class TopBarView: NSView {
         let buttons = holdsAddress ? self.buttons : []
         // A path can run on for the whole bar; a site's name alone never has.
         let fitting = pill.full == nil ? pill.fittingWidth : min(pill.fittingWidth, PaneHeaderView.addressMaxWidth)
+        let height = barGeometry.height
         func frames(accessory: CGFloat, alone: Bool = false) -> Frames {
             Self.frames(width: bounds.width, buttons: buttons.count, sidebarButton: showsSidebarButton, onRight: sidebarOnRight,
                         trafficLightsWidth: chrome.trafficLightsWidth, lightsX: chrome.lightsX, leadingInset: leadingInset, trailingInset: trailingInset, accessory: accessory,
                         addressWidth: alone ? nil : (address as? AddressView)?.buttonsWidth,
-                        pill: holdsAddress && !alone ? fitting : nil, pillCenter: addressCenter, onCard: isOverPage, wide: AddressOptions.isWide)
+                        pill: holdsAddress && !alone ? fitting : nil, pillCenter: addressCenter, onCard: isOverPage, wide: AddressOptions.isWide,
+                        height: height)
         }
         // The page's tools take what they ask for of the room the address has, less what the address keeps while
         // it's here; with the panes' strips in the row (a split), there are none.
@@ -413,7 +546,8 @@ final class TopBarView: NSView {
 
     private var stripPlaces: [Strip] {
         Self.stripFrames(panes: stripPanes, sidebarButton: showsSidebarButton, onRight: sidebarOnRight, width: bounds.width,
-                         trafficLightsWidth: chrome.trafficLightsWidth, lightsX: chrome.lightsX, leadingInset: leadingInset, inset: stripInset)
+                         trafficLightsWidth: chrome.trafficLightsWidth, lightsX: chrome.lightsX, leadingInset: leadingInset, inset: stripInset,
+                         height: barGeometry.height)
     }
 
     private func centerStripAddresses() {
@@ -426,6 +560,11 @@ final class TopBarView: NSView {
         let line = Tokens.Metric.hairline
         foot.frame = NSRect(x: 0, y: bounds.height - line, width: bounds.width, height: line)
         for place in places { place.view.frame = place.frame }
+        let gripFrame = TopBarGripView.frame(in: bounds)
+        if grip.frame != gripFrame {
+            grip.frame = gripFrame
+            window?.invalidateCursorRects(for: grip)
+        }
         refreshPill()
         centerStripAddresses()
     }
@@ -465,9 +604,247 @@ final class TopBarView: NSView {
     }
 }
 
+/// The bar's bottom-edge resize grip: a small centered line, with a badge that names the preset a drag will choose.
+final class TopBarGripView: NSView {
+    static let hitWidth: CGFloat = 44
+    static let lineWidth: CGFloat = 30
+    static let lineHeight: CGFloat = 2
+
+    var onBegin: ((NSPoint) -> Void)?
+    var onDrag: ((NSPoint) -> Void)?
+    var onEnd: ((NSPoint) -> Void)?
+    var onReset: (() -> Void)?
+    var onStep: ((TopBarSize) -> Void)?
+
+    /// The mode VoiceOver hears: the saved size, so the grip is right before any window lays out.
+    var currentSize: TopBarSize {
+        get { TopBarView.size }
+        set { setAccessibilityValue(newValue.title) }
+    }
+    var targetSize: TopBarSize? {
+        didSet { refreshTarget() }
+    }
+    var targetCollapsed = false {
+        didSet { guard oldValue != targetCollapsed else { return }; refreshTarget() }
+    }
+    /// While pulling past Full with the bookmarks bar hidden, the cue offers the bar instead of a size (#1093).
+    var offersBookmarksBar = false {
+        didSet { guard oldValue != offersBookmarksBar else { return }; refreshTarget() }
+    }
+    var isDragging = false {
+        didSet { refreshTarget() }
+    }
+
+    private let line = BarGround(color: Tokens.Color.textSecondary)
+    let targetBadge = TopBarGripBadge(color: Tokens.Color.controlFill)
+    let targetLabel = Label("", font: Tokens.Font.small(.medium), color: Tokens.Color.textPrimary)
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        addSubview(line)
+        targetBadge.layer?.cornerRadius = 9
+        targetBadge.layer?.borderWidth = Tokens.Metric.hairline
+        targetBadge.edgeColor = Tokens.Color.chromeEdge
+        targetBadge.setAccessibilityElement(false)
+        targetBadge.addSubview(targetLabel)
+        targetLabel.setAccessibilityElement(false)
+        addSubview(targetBadge)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.slider)
+        setAccessibilityLabel(String(localized: "Top bar size", comment: "A setting in Settings › Appearance: how tall the bar above the page is, Compact or Full."))
+        setAccessibilityValue(TopBarView.size.title)
+        let help = String(localized: "Drag to resize the top bar. Double-click for Full.",
+                          comment: "Tooltip and VoiceOver help of the grip at the bottom edge of the bar above the page.")
+        toolTip = help
+        setAccessibilityHelp(help)
+        refreshTarget()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    nonisolated override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .rowResize)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if TouchDoubleTap.clickCount(for: event, on: self) == 2 {
+            onReset?()
+            return
+        }
+        onBegin?(event.locationInWindow)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        onDrag?(event.locationInWindow)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        onEnd?(event.locationInWindow)
+    }
+
+    override func accessibilityPerformIncrement() -> Bool {
+        guard currentSize != .full else { return false }
+        onStep?(.full)
+        currentSize = TopBarView.size
+        return TopBarView.size == .full
+    }
+
+    override func accessibilityPerformDecrement() -> Bool {
+        guard currentSize != .compact else { return false }
+        onStep?(.compact)
+        currentSize = TopBarView.size
+        return TopBarView.size == .compact
+    }
+
+    static func stripHeight(barHeight: CGFloat) -> CGFloat {
+        max(2, min(8, floor((barHeight - max(Tokens.Sidebar.addressHeight, Tokens.Sidebar.button)) / 2)))
+    }
+
+    static func frame(in bounds: NSRect) -> NSRect {
+        let height = stripHeight(barHeight: bounds.height)
+        return NSRect(x: bounds.midX - hitWidth / 2, y: bounds.maxY - height, width: hitWidth, height: height)
+    }
+
+    private func refreshTarget() {
+        let cue: String
+        if targetCollapsed {
+            cue = String(localized: "Hide", comment: "Target label under the top bar while dragging above Compact to collapse it.")
+        } else if offersBookmarksBar {
+            cue = String(localized: "Show bookmarks bar", comment: "Drag cue under the top bar's grip while pulling past Full with the bookmarks bar hidden.")
+        } else {
+            cue = targetSize?.title ?? ""
+        }
+        targetLabel.stringValue = cue
+        let shows = isDragging && !cue.isEmpty
+        targetBadge.isHidden = !shows
+        targetLabel.isHidden = !shows
+        targetBadge.needsLayout = true
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        line.frame = NSRect(x: bounds.midX - Self.lineWidth / 2, y: bounds.midY - Self.lineHeight / 2,
+                            width: Self.lineWidth, height: Self.lineHeight)
+        line.layer?.cornerRadius = 1
+        let text = targetLabel.intrinsicContentSize
+        let badgeHeight: CGFloat = 18
+        let badgeWidth = max(52, ceil(text.width) + Tokens.Space.x2 * 2)
+        targetBadge.frame = NSRect(x: bounds.midX - badgeWidth / 2, y: bounds.maxY + Tokens.Space.x1,
+                                   width: badgeWidth, height: badgeHeight)
+        targetLabel.frame = NSRect(x: (badgeWidth - text.width) / 2, y: (badgeHeight - text.height) / 2,
+                                   width: text.width, height: text.height)
+    }
+}
+
+/// The grip's target label ground: paint only, the grip under it takes the clicks.
+final class TopBarGripBadge: ColorView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 /// The bar's ground: paint only, the bar under it takes the clicks.
 final class BarGround: ColorView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// The small top-edge peek offered while the bar above the page is collapsed (#1095): centered over the would-be
+/// bar, just below the native resize/titlebar band.
+enum TopBarPeek {
+    static let topInset: CGFloat = 5
+    static let hitWidth: CGFloat = 44
+    static let hitHeight: CGFloat = 14
+    static let hoverWidth: CGFloat = 64
+    static let hoverSlop: CGFloat = 4
+    static let lineWidth: CGFloat = 30
+    static let lineHeight: CGFloat = 2
+    static var label: String {
+        String(localized: "Show top bar", comment: "Accessibility label and tooltip for the top-edge grip that pulls a collapsed top bar back down.")
+    }
+
+    static func frame(in bounds: NSRect, bar: NSRect) -> NSRect {
+        let width = min(hitWidth, bounds.width)
+        let height = min(hitHeight, bounds.height)
+        let x = min(max(bounds.minX, bar.midX - width / 2), bounds.maxX - width)
+        let y = min(max(bounds.minY, bounds.minY + topInset), max(bounds.minY, bounds.maxY - height))
+        return NSRect(x: x, y: y, width: width, height: height)
+    }
+
+    static func hoverFrame(in bounds: NSRect, bar: NSRect) -> NSRect {
+        let peek = frame(in: bounds, bar: bar)
+        let width = min(hoverWidth, bounds.width)
+        let x = min(max(bounds.minX, peek.midX - width / 2), bounds.maxX - width)
+        let height = min(bounds.height, max(0, peek.maxY + hoverSlop - bounds.minY))
+        return NSRect(x: x, y: bounds.minY, width: width, height: height)
+    }
+}
+
+/// The peek's small hit target and grip. It subclasses `InteractiveView` so `BrowserWindow`'s titlebar route
+/// delivers presses here and keeps the drag target across the view hiding on grab.
+final class TopBarPeekView: InteractiveView {
+    var onBegin: ((NSPoint) -> Void)?
+    var onDrag: ((NSPoint) -> Void)?
+    var onEnd: ((NSPoint) -> Void)?
+
+    private let line = BarGround(color: Tokens.Color.textSecondary)
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        addSubview(line)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        let label = TopBarPeek.label
+        setAccessibilityLabel(label)
+        setAccessibilityHelp(label)
+        toolTip = label
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .rowResize)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onBegin?(event.locationInWindow)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        onDrag?(event.locationInWindow)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        onEnd?(event.locationInWindow)
+    }
+
+    override func layout() {
+        super.layout()
+        line.frame = NSRect(x: (bounds.width - TopBarPeek.lineWidth) / 2, y: 2,
+                            width: TopBarPeek.lineWidth, height: TopBarPeek.lineHeight)
+        line.layer?.cornerRadius = 1
+    }
+}
+
+/// The collapsed bar's “Show top bar” button for VoiceOver while the visual peek is hidden until hovered (#1095).
+nonisolated final class TopBarPeekElement: NSAccessibilityElement {
+    var place: (@MainActor () -> NSRect)?
+    var press: (@MainActor () -> Void)?
+
+    override func accessibilityFrame() -> NSRect {
+        let place = place
+        return MainActor.assumeIsolated { place?() ?? .zero }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let press else { return false }
+        MainActor.assumeIsolated { press() }
+        return true
+    }
 }
 
 /// A page's own tools in the bar above it (`TopBarView.accessory`).

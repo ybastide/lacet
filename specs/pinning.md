@@ -133,6 +133,11 @@
   Test: ArcFolderTests.expandAndCollapseAllReachEveryLevel
 - Collapse All Folders / Expand All Folders in a space's menu → all of that space's folders at once.
   Test: FolderBulkTests.aSpacesFoldersFoldAtOnceWithTheMenuOfferingOnlyWhatChanges
+- Delete Folder on a pinned folder → the folder, its pages and every folder inside it go at any depth, in one ⌘Z. Undo puts the folder back in its place, open or shut as it was, with its contents. A live folder's page stays in its feed.
+  Test: SidebarDeleteKeyTests.commandDeleteDeletesAPickedFolder
+- Unload on a picked tile, row, favorite or live folder page → every open page unloads and every card stays; a live folder's page stays in its feed. A pinned split or group unloads every page, from its menu and a tile's ×. The menu says Unload Page or Unload n Pages.
+  Test: SidebarDeleteKeyTests.aPinnedSplitTilesXUnloadsBothPagesAndKeepsThePin
+  Test: SidebarRowMenuTests.commandWOnAPickedFolderUnloadsItsOpenPages
 - Sort Alphabetically in a space's menu → at every level its folders by name, then its pages by title (one with no title by its site), as Finder orders names (2 before 10); a pinned split or group stays whole and sorts by its first page, and a live folder's pages keep the feed's order. One ⌘Z puts the space back; a space already in order adds no step.
   Test: PinnedSortTests.topLevelFoldersSortByName
   Test: PinnedSortTests.pagesInsideAFolderSortAfterItsChildFolders
@@ -174,8 +179,21 @@
   Test: FolderPeekTests.aBigFolderHasAFilterThatNarrowsByNameAndAddress
   Test: FolderPeekTests.arrowsAndReturnPickAndEscCloses
   Test: FolderPeekTests.aRestingPointerLeavesTheLitPageToTheKeys
+  Test: FolderPeekTests.aLargeFolderLeavesTheLitPageToTheKeysUnderARestingPointer
   Test: FolderPeekTests.textBeingTypedKeepsTheKeyboard
   Test: FolderPeekTests.aPageWithTheKeyboardKeepsItUntilTheFilterIsClicked
+- A shut folder with more pages than fit in its panel → only the lines in view have views and ask for missing icons; scrolling or filtering brings in the lines and icons it shows, an icon that arrives fills its row at once, and a folder with hundreds of pages opens promptly. VoiceOver still reads every page. Closing the panel or changing the filter drops icon requests still waiting.
+  Test: FolderPeekTests.folderPreviewLoadsOnlyVisibleRows
+  Test: FolderPeekTests.changingFilterBeforeDelayCancelsPreviousPrefetch
+  Test: FolderPeekTests.stoppingPrefetchCancelsPendingAndLaterLayouts
+  Test: FolderPeekTests.aHugeFolderBuildsOnlyVisibleLines
+  Test: FolderPeekTests.aLargeFolderKeepsHighlightAndFilterInStep
+  Test: FolderPeekTests.voiceOverKeepsEveryLargeFolderLine
+  Test: FolderPeekTests.previewRowShowsItsIconWhenFetchArrives
+  Test: FolderPeekTests.previewRowsReleaseFaviconObserversWhenFilteredOut
+- Rest the pointer across several shut folders in a library with thousands of pinned pages → each folder's panel lists its pages in the sidebar's order, nested folders and splits whole, and the space's rows are prepared once per change to the library rather than once per hover, so crossing folders stays responsive.
+  Test: FolderPeekTests.preparedEntriesKeepNestedFoldersAndSplitsInOrder
+  Test: FolderPeekTests.aBigFolderPreviewKeepsSidebarOrderAcrossNestedRowsAndSplits
 
 ## Nesting
 - Nothing pinned yet, or only as tiles, and a tab or a tile carried above New Tab → the line shows under the space's name, where the first row would be, and it's pinned there.
@@ -247,6 +265,12 @@
 - A favorite or pinned page removed in another window and put back there with ⌘Z → the page it left here goes back in it, a pinned split whole; one you've moved, nested, grouped or put in a split since stays a tab, also once you take it out again.
   Test: TabCloseSelectionTests.aPinPutBackTakesItsPageBackInTheOtherWindow
   Test: TabCloseSelectionTests.aPinnedSplitPutBackIsWholeInTheOtherWindow
+- Hover over a pinned tile in the window sidebar → the same preview as a pinned row. A saved page stays unloaded and the preview goes away when the pointer leaves. (#1112)
+  Test: FolderPeekTests.hoveringAPinnedTilePreviewsItsPageWithoutOpeningIt
+- A favorite or pinned tile whose icon isn't saved yet → asks for it only while its tile is in view; icons that arrive fill the tile in place, and scrolling to tiles asks for their icons then.
+  Test: FolderPeekTests.onlyVisibleFavoriteTilesAskForIcons
+  Test: FolderPeekTests.onlyVisiblePinnedTilesAskForIcons
+  Test: FolderPeekTests.favoriteGridLoadsIconsOnFirstWindowLayout
 
 ## Pinned tabs
 - ⌘W on a pinned tab → it unloads and stays pinned.
@@ -263,6 +287,11 @@
   Test: FavoriteTileStateTests.aTileHasTheOpenCardOnlyWhileItsPageIsLoaded
   Test: ContrastTokensTests.loadedNeverLooksSelected
   Test: SidebarIconsTests.onlyTheFavoriteYoureOnHasTheCard
+- A pinned page's row whose icon isn't saved yet → asks for it only while the row is in view, and scrolling or opening a folder's pages into view asks then; an icon that arrives fills the row at once. A sidebar hidden from view asks for nothing until shown again, including a window opened hidden or Whole Screen.
+  Test: FolderPeekTests.openedFolderLoadsOnlyVisibleRows
+  Test: FolderPeekTests.showingHiddenSidebarLoadsVisibleFavoritesAndRows
+  Test: FolderPeekTests.windowOpenedWithHiddenSidebarLoadsIconsOnlyWhenShown
+  Test: FolderPeekTests.wholeScreenHidesSidebarIconPrefetchUntilItLeaves
 - A pinned tab that wandered off its address → its menu leads with Back to Pinned Page, Set Current Page as Pinned and Separate from Pinned Tab.
   Test: SidebarRowMenuTests.aPinnedPageThatWanderedOffLeadsWithGoingBackOrKeepingIt
 - Rest on it, or on a pinned tab split with a tab that leads → the page preview names each page it shows: the pinned name is only for the pinned page.
@@ -281,8 +310,15 @@
 - A pinned tab wanders off its address, or gets back to it, while you're on another tab → its row and its × say so at once.
   Test: EverydayFlowsTests.aPinsRowFollowsItsPageInTheBackground
   Test: EverydayFlowsTests.aPinnedSplitsRowFollowsItsPagesInTheBackground
-- Unpin Tab → it goes back among the tabs, at the top; Remove Pinned Page → it's gone and its page closes, with Undo on the toast.
+- Unpin Tab → it goes back among the tabs, at the top; Remove Pinned Page → it goes back among the tabs at the first regular tab's place, with Undo on the toast.
   No test yet.
+- Remove Pinned Page on a picked tile or row → every picked pinned page goes back among the tabs in picked order, in one ⌘Z. One keeps Remove Pinned Page. Several say Remove N Pinned Pages. A pinned split counts once and comes back as the same split. A live folder's page stays in its feed.
+  Test: SidebarRowMenuTests.removingHalfAPinnedSplitCountsBothPages
+- Delete Pinned Page on a pinned tile or row → the card and its open page go, and no tab takes their place. One ⌘Z brings the card and the page back, and ⇧⌘Z deletes them again. Several say Delete N Pinned Pages. A page inside a pinned group folder goes on its own and the folder stays. A live folder's page stays in its feed.
+  Test: SidebarDeleteKeyTests.commandDeleteDeletesASinglePickedCard
+  Test: SidebarDeleteKeyTests.commandDeleteDeletesEveryPickedCard
+  Test: SidebarDeleteKeyTests.plainDeleteChangesNothingForPickedTiles
+  Test: SidebarDeleteKeyTests.undoAfterDeletingEveryPinnedTileRestoresEveryCard
 - ⌘Z after pinned pages leave (Unpin Tab, Remove Pinned Page, Delete Live Folder) → they come back where they were, every folder and pinned split in the place it had, and ⌘Z again takes back the step before.
   Test: FolderRankTests.pagesPutBackLeaveEveryFolderOnItsRow
   Test: FolderRankTests.aPagePutBackAfterAnotherWasPinnedKeepsItsSideOfAFolder
@@ -368,8 +404,10 @@
   Test: SidebarRowMenuTests.anEditedLiveFolderIsUndoneOnceItsFeedCame
   Test: SidebarRowMenuTests.undoingALiveFolderEditKeepsWhatChangedSince
   Test: SidebarRowMenuTests.aLiveFolderChangeIsUndoneExactlyBeforeItsFetch
-- Delete Live Folder → the folder and its pages go; ⌘Z brings them back.
+- Delete Live Folder, or ⌘⌫ on a picked live folder → the folder and its feed pages go; ⌘Z brings them back. Several picked live folders say Delete n Live Folders and go in one ⌘Z. A live folder in a mixed pick says Delete n items and counts once. A live folder's page picked alone is never deleted: it stays in its feed. A private window offers no live folder delete.
   Test: SidebarRowMenuTests.aLiveFoldersMenuReadsRefreshesEditsAndDeletes
+  Test: SidebarDeleteKeyTests.commandDeleteDeletesALiveFolderAndItsFeedPages
+  Test: SidebarDeleteKeyTests.commandDeleteDeletesSeveralLiveFoldersInOneUndo
 - A GitHub list → open pull requests, issues or review requests in public repositories for that username; when GitHub asks to wait, it waits.
   Test: LiveFoldersTests.gitHubListsComeFromItsSearchAndWaitWhenAsked
 - An access token typed in a GitHub live folder's sheet → kept in the Keychain on this Mac only, one for every GitHub folder, and the sheet's note says the list covers the repositories it can read; emptying the field forgets it.
@@ -394,7 +432,7 @@
   Test: ItemConsistencyTests.aFeedsPageHasTheItemsMenu
   Test: PageItemTests.aDoubleClickNeverRenamesALiveFoldersPage
   Test: SidebarRowMenuTests.aLiveFoldersMenuReadsRefreshesEditsAndDeletes
-- Pages of a live folder among the picked rows → Remove and ⌫ leave them, and count only the others; ⌘Z after unpinning some puts them back in the folder, with no copies beside it.
+- Pages of a live folder among the picked rows → Remove and ⌘⌫ leave them, and count only the others; ⌘Z after unpinning some puts them back in the folder, with no copies beside it.
   Test: SidebarRowMenuTests.pickedPagesOfALiveFolderArentRemoved
   Test: SidebarRowMenuTests.unpinnedPagesOfALiveFolderGoBackWithNoCopies
 - A live folder's menu → first a line that can't be clicked saying when it last fetched, like Updated 5 Minutes Ago, or Updating… while it fetches; the last good time stays after a failure and is kept on disk.
@@ -488,6 +526,9 @@
   Test: CardSelectionTests.aPageClickKeepsCardPicksButAnEmptySidebarClickLetsThemGo
   Test: CardSelectionTests.aSpaceSwitchKeepsCardPicksWiredToTheActiveList
   Test: PickedRowsToCardGridsTests.favoritesAndPinnedTilesAndATabLandOnTheTileRow
+- ⌘-clicking a picked row again → only that row leaves the pick; other picked rows and cards stay picked.
+  Test: CardSelectionTests.deselectingTheLastPickedRowKeepsThePickedCards
+  Test: CardSelectionTests.unselectingALiveFolderKeepsPickedFavoriteAndTile
 - A picked card set → drags as one stack, in grid order; a pinned split or tile group is one card. Reordered in its grid, it moves as one change. A tile's middle offers a split only to a single card; a set takes the near-side gap and lands as separate cards.
   Test: CardSetDragTests.aMultiFavoriteSetShowsNoSplitOnATile
   Test: CardSetDragTests.aPickedPinnedTileSetNeverOffersASplit

@@ -222,6 +222,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             self?.swipeSpace(by: offset, from: sidebar) ?? false
         }
         sidebar.onSwipeLook = { [weak self] space, share, side in self?.swipeLook(toward: space, share: share, side: side) }
+        sidebar.onSwipeSettle = { [weak self] id, settle in self?.landSwipeLook(on: id, like: settle) }
         sidebar.selectedFavorite = { [weak self] space in self?.selectedFavorite(in: space) }
         sidebar.selectedTab = { [weak self] space in self?.tabManager.selectedTab(in: space) }
         sidebar.dressAddress = { [weak self] field, space in self?.dressAddress(field, for: self?.tabManager.selectedTab(in: space), in: space) }
@@ -392,6 +393,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: PowerSaving.changed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(paneStripsChanged), name: PaneStrips.changed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(placeAddress), name: BrowserRootView.addressPlaceChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(placeAddress), name: BrowserRootView.topBarCollapsedChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(placeSidebarSide), name: BrowserRootView.sidebarSideChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(followClosedForm), name: BrowserRootView.closedFormChosen, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshCompactHover), name: NSWindow.didChangeOcclusionStateNotification, object: window)
@@ -725,6 +727,22 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private(set) var cardPick = CardPick.none
     var hasCardPicks: Bool { !cardPick.ids.isEmpty }
     private var cardPickMonitor: Any?
+
+    /// One card a removal takes: a favorite card, a pinned card or a folder, by its first page or its id. A split and
+    /// a folder count once. A tab row or a tab group is one card too: Delete closes it rather than taking anything out.
+    struct RemovalCard: Equatable {
+        let id: UUID
+        let isFavorite: Bool
+        var isFolder = false
+        /// A live folder: Delete takes its feed pages and the folder itself, where a plain folder keeps them.
+        var isLiveFolder = false
+        /// A regular tab row: Delete closes it as ⌘W does, both pages of a split.
+        var isTab = false
+        /// A tab group row: Delete closes every tab in the group, as Close Group does.
+        var isTabGroup = false
+
+        var isTabKind: Bool { isTab || isTabGroup }
+    }
     /// The card drag's whole set, frozen at the first move: a dot's space switch clears the live picks.
     private var cardDragItems: [SidebarItem]?
     /// Where a card drag was picked up, on screen. Same-window drops measure the sideways move from here.
@@ -781,6 +799,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             $0.favorites.setMarked(cardPick.favorites)
             $0.pinnedTiles.setMarked(cardPick.pinned)
         }
+        // Picking a card gives the list the keyboard, so ⌘⌫ reaches the pick while the keys stay in the sidebar.
+        if hasCardPicks { sidebar.list.takeFocusForPickedCards() } else { sidebar.list.cardPicksCleared() }
     }
 
     func clearCardPick() {
@@ -831,6 +851,75 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             if !ids.contains(card) { ids.append(card) }
         }
         return ids
+    }
+
+    /// The cards a removal takes from a picked set, in picked order, one per card: a split favorite or a pinned split
+    /// or group counts once, and a live folder's page is never a card.
+    func pickedRemovalCards(in items: [SidebarItem]) -> [RemovalCard] {
+        var cards: [RemovalCard] = []
+        var favorites: Set<UUID> = [], pins: Set<UUID> = []
+        for case .bookmark(let id) in items {
+            if Library.shared.isFavorite(id) {
+                let card = Library.shared.favoriteSplits.first { $0.contains(id) }?.ids.first ?? id
+                if favorites.insert(card).inserted { cards.append(RemovalCard(id: card, isFavorite: true)) }
+            } else if !Library.shared.isLivePage(id), Library.shared.spaceID(ofBookmark: id) != nil {
+                let card = Library.shared.pinnedSplit(containing: id)?.ids.first
+                    ?? Library.shared.pinnedGroup(containing: id)?.bookmarkIDs.first ?? id
+                if pins.insert(card).inserted { cards.append(RemovalCard(id: card, isFavorite: false)) }
+            }
+        }
+        return cards
+    }
+
+    /// The cards Delete takes from a picked set, in picked order. A split favorite or pinned split counts once, a page
+    /// inside a pinned group folder stays its own card so Delete takes just that page, and a folder counts once with
+    /// everything inside it, including a live folder with its feed. A live page is never a card of its own. A regular
+    /// tab row counts once, both pages of a split with it, and a tab group counts once with every tab in it. A private
+    /// window keeps its own tabs and leaves every shared card, folder and live folder alone.
+    func pickedDeleteCards(in items: [SidebarItem]) -> [RemovalCard] {
+        var cards: [RemovalCard] = []
+        var favorites: Set<UUID> = [], pins: Set<UUID> = [], folders: Set<UUID> = []
+        let isPrivate = tabManager.isPrivate
+        // A picked group carries its own tabs, so one of them picked too is the same row.
+        let groupIDs = Set(items.compactMap { item -> UUID? in
+            guard case .tabGroup(let id) = item, tabManager.group(id) != nil else { return nil }
+            return id
+        })
+        let tabsInGroups = Set(groupIDs.flatMap { tabManager.tabs(inGroup: $0).map(\.id) })
+        // A picked folder carries its pages: one of them picked too is the same card, counted once.
+        let folderIDs = items.compactMap { item -> UUID? in
+            guard case .folder(let id) = item, Library.shared.folder(id) != nil else { return nil }
+            return id
+        }
+        let pagesInFolders = Set(folderIDs.flatMap { Library.shared.allBookmarkIDs(inFolder: $0) })
+        for item in items {
+            switch item {
+            case .bookmark(let id):
+                guard !isPrivate else { continue }
+                if pagesInFolders.contains(id) { continue }
+                if Library.shared.isFavorite(id) {
+                    let card = Library.shared.favoriteSplits.first { $0.contains(id) }?.ids.first ?? id
+                    if favorites.insert(card).inserted { cards.append(RemovalCard(id: card, isFavorite: true)) }
+                } else if !Library.shared.isLivePage(id), Library.shared.spaceID(ofBookmark: id) != nil {
+                    let card = Library.shared.pinnedSplit(containing: id)?.ids.first ?? id
+                    if pins.insert(card).inserted { cards.append(RemovalCard(id: card, isFavorite: false)) }
+                }
+            case .folder(let id):
+                guard !isPrivate, let folder = Library.shared.folder(id), folders.insert(id).inserted else { continue }
+                cards.append(RemovalCard(id: id, isFavorite: false, isFolder: true, isLiveFolder: folder.live != nil))
+            case .tab(let id):
+                guard !tabsInGroups.contains(id), let tab = tabManager.tab(with: id), tab.bookmarkID == nil,
+                      !cards.contains(where: { $0.isTab && $0.id == id }) else { continue }
+                cards.append(RemovalCard(id: id, isFavorite: false, isTab: true))
+            case .tabGroup(let id):
+                guard tabManager.group(id) != nil,
+                      !cards.contains(where: { $0.isTabGroup && $0.id == id }) else { continue }
+                cards.append(RemovalCard(id: id, isFavorite: false, isTabGroup: true))
+            default:
+                continue
+            }
+        }
+        return cards
     }
 
     /// The cards a grid is carrying, then the picked rows: the primary card first in its grid's order, then the list
@@ -1518,14 +1607,37 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     }
     private var paintedPowerSaving = PowerSaving.isOn
 
+    /// Offers Undo after a drag collapses the top bar in this window (#1096), and announces the result.
+    func showTopBarCollapseToast() {
+        guard root.isTopBarCollapsed else { return }
+        Toast.show(
+            String(localized: "Top bar hidden. Drag down from the top to bring it back.",
+                   comment: "Toast after dragging the top bar away. It says the bar is hidden and how to bring it back."),
+            action: (title: String(localized: "Undo", comment: "Button in a toast: takes back what was just done."), run: { [weak self] in
+                guard let self, root.isTopBarCollapsed else { return }
+                root.restoreCollapsedTopBar()
+                Announcement.post(String(localized: "Top bar restored",
+                                          comment: "VoiceOver announcement after Undo brings a collapsed top bar back."))
+            }),
+            duration: Toast.undoDuration,
+            owner: self,
+            in: self
+        )
+    }
+
     /// Settings › Appearance › Address bar above the page: the sidebar's own back, forward, reload and address move
     /// to the bar above the page, or back. The same views, so everything that hangs from them follows; what was open
     /// from them is put away first. At once: a setting you change, not a layout you watch.
     @objc func placeAddress() {
         let place = BrowserRootView.addressBarPlace
+        if !BrowserRootView.topBarCollapsed || place == .off || root.isImmersive || root.isInFullScreen {
+            Toast.hide(for: self, in: self)
+        }
+        if place == .off, BrowserRootView.topBarCollapsed { BrowserRootView.topBarCollapsed = false }
+        let collapsed = root.isTopBarCollapsed
         // In The Whole Screen the address comes down with the bar, whatever Settings › Appearance says: back, forward,
         // reload and the address are one place while the page has the screen.
-        let above = Self.addressBelongsInBar(abovePage: place != .off, wholeScreen: pageFullScreenTab != nil)
+        let above = Self.addressBelongsInBar(abovePage: place != .off && !collapsed, wholeScreen: pageFullScreenTab != nil)
         if sidebar.holdsAddress != !above {
             if window?.isVisible == true { closeFloatingPanels() }
             sidebar.holdsAddress = !above
@@ -1606,7 +1718,6 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         // it (#649, #650); when the picture coming in isn't of the page landed on, they go once it has switched.
         let target = spaces.firstIndex { $0.id == before.id }.flatMap { spaces.indices.contains($0 + offset) ? spaces[$0 + offset].id : nil }
         let arriving = target.flatMap { tabManager.selectedTab(in: $0) }
-        if let target { landSwipeLook(on: target, like: list?.landingSettle) }
         let early = target != nil && root.landsEarly(arriving: arriving?.id)
         if early {
             root.landPages(side: side, leaving: leaving, split: leavingSplit, of: before, like: list?.landingSlide, arrived: arriving, early: true,
@@ -1645,16 +1756,17 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// The space and share the window's look was last drawn toward mid-swipe.
     private var swipeLookShown: (space: UUID, share: CGFloat)?
 
-    /// The fingers lifted to land on `id`: the window's look goes the rest of the way on the render server, on the
-    /// lists' clock, so it never waits on the switch's work and then catches up all at once (#649).
-    private func landSwipeLook(on id: UUID, like settle: (began: CFTimeInterval, duration: TimeInterval, progress: (TimeInterval) -> CGFloat)?) {
-        guard showsSwipeLook, let settle, let shown = swipeLookShown, shown.space == id, let next = Library.shared.space(id) else { return }
-        let space = tabManager.currentSpace
+    /// Called off, the same blend runs back to the current space, including the tint over the floating sidebar.
+    private func landSwipeLook(on id: UUID?, like settle: SidebarView.SwipeSettle) {
+        guard showsSwipeLook, let shown = swipeLookShown, id == nil || shown.space == id,
+              let neighbor = Library.shared.space(shown.space) else { return }
+        let current = tabManager.currentSpace
+        let (space, next, share) = id == nil ? (neighbor, current, 1 - shown.share) : (current, neighbor, shown.share)
         // One transaction: where the look ends and the way there reach the screen together, never the end alone.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        let looks = root.landPaint(space, toward: next, from: shown.share, began: settle.began, duration: settle.duration, progress: settle.progress)
+        let looks = root.landPaint(space, toward: next, from: share, began: settle.began, duration: settle.duration, progress: settle.progress)
         let floating = looks.map { look in
             (tint: look.color, gradient: look.end.map { ($0, look.share < 0.5 ? space.gradientAngle : next.gradientAngle) },
              grain: (space.grain ?? 0) * (1 - Double(look.share)) + (next.grain ?? 0) * Double(look.share))
@@ -2316,7 +2428,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         if autohides != root.autohidesBar { autohidePanes.removeAll(); titlebarRevealedBars.removeAll() }
         root.autohidesBar = autohides
         syncScrollReports()
-        root.showsTopBar = root.barHoldsAddress || root.topBar.accessory != nil
+        root.showsTopBar = (root.barHoldsAddress || root.topBar.accessory != nil) && !root.isTopBarCollapsed
         root.needsLayout = true
         root.layoutSubtreeIfNeeded()
         layoutTrafficLights()
@@ -2677,6 +2789,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// The pointer at the window's top, in the root's coordinates, brings an Autohide bar back.
     func pointerMoved(to point: NSPoint) {
+        if BrowserRootView.topBarCollapsed, window?.isKeyWindow == true { root.updateTopBarPeek(at: point) }
         guard root.autohidesBar, root.barHoldsAddress, root.showsTopBar, point.y <= Tokens.Space.x2,
               Self.topPointerRevealsBar(fullScreen: window?.styleMask.contains(.fullScreen) == true),
               (0..<root.autohidePaneCount).contains(where: { root.autohideOffset(at: $0) > 0 }) else { return }
@@ -4663,7 +4776,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             : (atDock && !(folded && floating) ? dockedMinX : container.minX) + metrics.lightsX
         // In the bar, on its middle line, wherever the bar starts or Autohide has it: not the sidebar's line, which is
         // still the docked one while it slides away.
-        let center = inBar ? root.barTop + Tokens.Sidebar.lightsCenter : (atDock ? 0 : container.minY) + sidebar.trafficLightCenterY
+        let center = inBar ? root.barTop + root.topBarGeometry.midY : (atDock ? 0 : container.minY) + sidebar.trafficLightCenterY
         let y = center - lightHeight / 2
         window.trafficLightOrigin = NSPoint(x: x, y: y)
         // Not for the folded column, which widens with the lights where they are (#1010).
@@ -4703,6 +4816,12 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidResize(_ notification: Notification) { layoutTrafficLights(); onStateChange?() }
     func windowDidMove(_ notification: Notification) { onStateChange?() }
+    func windowDidChangeScreen(_ notification: Notification) {
+        root.needsLayout = true
+        root.layoutSubtreeIfNeeded()
+        layoutTrafficLights()
+        onStateChange?()
+    }
     func windowDidEndLiveResize(_ notification: Notification) { layoutTrafficLights() }
 
     // MARK: Full screen in the page (#462)
@@ -4927,6 +5046,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// In full screen the traffic lights come down with the menu bar, in AppKit's title bar. That bar stays
     /// transparent, so they sit on the bar above the page rather than on a bar of the system's own.
     func windowWillEnterFullScreen(_ notification: Notification) {
+        root.hideTopBarPeek()
         windowedFrame = window?.frame
         fullScreenChanged(.willEnter)
     }
@@ -5007,11 +5127,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             titlebarRevealedBars.removeAll()
             fullScreenTitlebarWasShown = false
         }
+        if BrowserRootView.topBarCollapsed || root.isRevealingCollapsedTopBar { placeAddress() }
         guard !phase.isMoving else { return }
         trafficLightsOnScreenChanged()
         root.needsLayout = true
     }
     func windowDidResignKey(_ notification: Notification) {
+        root.hideTopBarPeek()
         updateHandoff()
         switcher.windowResignedKey()
         spaceSwitcher.windowResignedKey()
@@ -5090,6 +5212,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         EdgeSidebar.shared.windowClosed(self)
         windowClosed = true
+        // The display link stops ticking once the window goes away.
+        root.finishTopBarSettle()
         inPageMini.onRecordChanged = nil
         inPageMini.windowClosing()
         removeInPageMiniEscMonitor()
@@ -7460,6 +7584,7 @@ extension BrowserWindowController {
         mirror.showsTheirSpace = { [weak self] in self.map { Headless.switcherShowsTheirSpace(in: $0.tabManager) } ?? false }
         mirror.onShowTheirSpace = { [weak self] in Headless.showWindow(over: self) }
         mirror.onSwipeLook = { [weak self] space, share, side in self?.swipeLook(toward: space, share: share, side: side) }
+        mirror.onSwipeSettle = { [weak self] id, settle in self?.landSwipeLook(on: id, like: settle) }
         mirror.selectedFavorite = { [weak self] space in self?.selectedFavorite(in: space) }
         mirror.selectedTab = { [weak self] space in self?.tabManager.selectedTab(in: space) }
         mirror.favorites.onOpen = { [weak self] favorite in
@@ -7472,14 +7597,8 @@ extension BrowserWindowController {
         }
         mirror.pinnedTiles.onOpen = { [weak self] page in self?.listOpenBookmark(page) }
         mirror.pinnedTiles.onMenu = { [weak self] page in self?.listMenu(for: .bookmark(page.id)) }
-        // Resting on a tile previews its page, as resting on a row does.
-        let tileHover: (Bookmark?, NSView) -> Void = { [weak self] page, tile in
-            guard let self else { return }
-            guard let page else { return self.listHover(nil, row: nil, bookmark: nil) }
-            self.listHover(self.tabManager.bookmarkTab(for: page.id), row: tile, bookmark: page)
-        }
-        mirror.favorites.onHoverPage = tileHover
-        mirror.pinnedTiles.onHoverPage = tileHover
+        wireTilePreview(mirror.favorites)
+        wireTilePreview(mirror.pinnedTiles)
         wireTileClosing(mirror.favorites)
         wireTileClosing(mirror.pinnedTiles)
         mirror.list.onFold = { [weak self] in self?.reloadPinnedTiles() }
@@ -7554,7 +7673,7 @@ extension BrowserWindowController: CommandBarHost {
         let page = focusedPaneFrame
         let row = root.topBarFrame
         let height = Tokens.Sidebar.addressHeight
-        let y = round(row.minY + TopBarView.height / 2 - height / 2)
+        let y = round(row.minY + root.topBarGeometry.midY - height / 2)
         var lead = page.minX + Tokens.Space.x8
         let trail = page.maxX - Tokens.Space.x8
         if let zoom = browserWindow.standardWindowButton(.zoomButton), !zoom.isHiddenOrHasHiddenAncestor, browserWindow.trafficLightsOnScreen {
@@ -7665,12 +7784,23 @@ extension BrowserWindowController {
         }
     }
 
-    /// A page's × or a middle-click on its part unloads that page alone, as on a row: the window's tiles and the
-    /// screen-edge sidebar's (#1031).
+    /// Let the same hover rules as a pinned row choose the window or screen-edge preview.
+    fileprivate func wireTilePreview(_ grid: FavoritesView) {
+        grid.onHoverPage = { [weak self] page, tile in
+            guard let self else { return }
+            guard let page else { return self.listHover(nil, row: nil, bookmark: nil) }
+            self.listHover(self.tabManager.bookmarkTab(for: page.id), row: tile, bookmark: page)
+        }
+    }
+
+    /// A page's × or a middle-click on its part unloads its open page, or every open page of its split or pinned
+    /// group, as on a row: the window's tiles and the screen-edge sidebar's (#1031).
     fileprivate func wireTileClosing(_ grid: FavoritesView) {
         grid.onClosePage = { [weak self] page in
-            guard let self, let live = self.tabManager.bookmarkTab(for: page.id) else { return }
-            self.closeWithUndo(live, alone: true)
+            guard let self else { return }
+            let pages = self.pickedUnloadPages([.bookmark(page.id)])
+            guard !pages.isEmpty else { return }
+            self.closeManyWithUndo(pages)
         }
     }
 
@@ -8056,6 +8186,7 @@ extension BrowserWindowController {
         grid.onReorder = { [weak self] page, slot in
             self?.move(.pinned(page.id), to: .pinned, at: TabManager.ItemLanding(index: slot, asTile: true))
         }
+        wireTilePreview(grid)
         wireTileDrags(grid)
         sidebar.list.onFold = { [weak self] in self?.reloadPinnedTiles() }
         pinnedTilesToken = NotificationCenter.default.addObserver(forName: SidebarView.pinnedTilesChanged, object: nil, queue: .main) { [weak self] _ in
