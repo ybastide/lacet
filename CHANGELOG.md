@@ -10,8 +10,12 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - A GitHub live folder with an access token now updates every 5 minutes. Before, every live folder updated every 30 minutes; feeds and GitHub live folders without a token still do, and Low Power Mode still keeps every one to hourly.
 - A page of a live folder that isn't loaded now has a button to take it out of the folder: click a page's × once to unload it, and again to remove it. A page you removed stays out when the folder next updates.
 - This fork is now called Lacet and has its own icon, as Zigzag's trademark policy asks of forks. Its settings and data are in a folder of their own, apart from Zigzag's.
-- You can give a site access to your camera, microphone, location, notifications or screen for one day. Revoke access early in Site Controls or Settings › Privacy › Site Permissions. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1018](https://github.com/ZigaoWang/zigzag/issues/1018))
-- Help › Start Debug Recording (10 Seconds) saves a short record of what Zigzag was doing when something went wrong. It stays on your Mac until you share it. To include it in a report, drag it from Finder into your email or GitHub issue. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1042](https://github.com/ZigaoWang/zigzag/issues/1042))
+- ⌘⌫ deletes any pick in the sidebar, from favorites and pinned pages and folders to tabs and groups, in one undo. Plain ⌫ and ⌦ do nothing to a pick. Thanks to [datarip](https://github.com/datarip). ([#569](https://github.com/ZigaoWang/zigzag/issues/569))
+- In Settings › Appearance, turn on Address bar above the page. Use Hide automatically to hide it as you scroll down. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1099](https://github.com/ZigaoWang/zigzag/issues/1099))
+- The Bookmarks Bar takes up less space below the top bar, leaving more room for the page. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1091](https://github.com/ZigaoWang/zigzag/issues/1091))
+- Drag the grip at the bottom of the top bar to switch between Compact and Full. Double-click it to return to Full. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1092](https://github.com/ZigaoWang/zigzag/issues/1092))
+- Drag the grip down past Full and release to show the Bookmarks Bar in every window. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1093](https://github.com/ZigaoWang/zigzag/issues/1093))
+- Drag the top bar’s grip up past Compact to hide it. Choose Undo, drag down from the top edge, or choose View › Show Top Bar to bring it back. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1096](https://github.com/ZigaoWang/zigzag/issues/1096))
 
 ### Fixed
 - AI apps can no longer upload more of the files that hold your secrets, even if you'd allow it: `.env` files, private keys, shell history, credential folders like `~/.aws` and `~/.config`, password managers' data, Mail, Messages and other apps' private data. Before, only keychains, SSH and GPG keys, Zigzag's data and other browsers' profiles were kept back. When an app asks to upload one file, the question now also shows where it is, not only its name.
@@ -21,10 +25,6 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - With Keyboard navigation on in your Mac's Keyboard settings, a window whose sidebar is folded to icons now stays folded as it opens. Before, the sidebar could come out over the page by itself.
 - With ad blocking off, Zigzag no longer downloads the ad filter lists. It used to fetch and update them either way; now they download when you turn ad blocking on, and stop updating when you turn it off.
 - Settings › Network now says when your Mac's own encrypted DNS, like iCloud Private Relay, looks up addresses instead of the Secure DNS server you chose. Before, it named the server you chose even then. macOS always puts its own encrypted DNS first, and that hasn't changed.
-- Cross-site tracking prevention is back on for every profile. In Site Controls you can allow embedded sign-in or block all third-party cookies for a site. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#801](https://github.com/ZigaoWang/zigzag/issues/801))
-- In full screen, the traffic lights float over Zigzag’s own bar or the page instead of drawing a grey strip, and an Autohide address bar returns and leaves with them. ([#1083](https://github.com/ZigaoWang/zigzag/issues/1083))
-- If WebKit stops a page while you’re watching a video, Zigzag can now put it back near where you left off. This works when the same video is ready as the page finishes reloading. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
-- Switching tabs while Zigzag clears cookies no longer reloads the wrong page.
 
 ## [1.1.0] - 2026-12-18
 
@@ -78,6 +78,11 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - Drag the sidebar narrower and keep the start of each tab title visible. Drag a little further for icons only.
 - AppleScript can now create and rename tab groups, move tabs in and out, and list saved groups without opening their pages. ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
 - Use ⌘-click or ⇧-click to select favorites, pinned tiles and sidebar rows together. Drag them to another section, window, space or profile. One ⌘Z puts them back. Thanks to [datarip](https://github.com/datarip). ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009), [#569](https://github.com/ZigaoWang/zigzag/issues/569))
+- You can give a site access to your camera, microphone, location, notifications or screen for one day. Revoke access early in Site Controls or Settings › Privacy › Site Permissions. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1018](https://github.com/ZigaoWang/zigzag/issues/1018))
+- Help › Start Debug Recording (10 Seconds) saves a short record of what Zigzag was doing when something went wrong. It stays on your Mac until you share it. To include it in a report, drag it from Finder into your email or GitHub issue. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1042](https://github.com/ZigaoWang/zigzag/issues/1042))
+- In Settings › Appearance › Sidebar appearance, choose System to match your Mac, Light or Dark for all spaces, or Per Space to use each space’s saved shade. ([#1085](https://github.com/ZigaoWang/zigzag/issues/1085))
+- Turn on Show bookmark icons only in Settings › Appearance to hide bookmark names on the bar without deleting them. Folder names stay visible. ([#1089](https://github.com/ZigaoWang/zigzag/issues/1089))
+- For a shorter top bar, choose Compact in Settings › Appearance › Top bar size. Full remains the default. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1090](https://github.com/ZigaoWang/zigzag/pull/1090))
 
 ### Changed
 - Dragging pinned pages and folders in the sidebar lands exactly where the line shows. Let go just under an open folder's name and the row goes in at its top; below its last row, move a step right to stay inside. A shut folder opens when you hold a drag on it, the list scrolls as you near its top or bottom, an empty folder keeps its place, and one ⌘Z undoes a move. Thanks to [datarip](https://github.com/datarip). ([#729](https://github.com/ZigaoWang/zigzag/pull/729))
@@ -104,6 +109,9 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - When tab titles are visible, moving the pointer over the sidebar keeps the width you chose. An icon-only sidebar still expands.
 
 ### Fixed
+- If WebKit stops a background tab, Zigzag can now restore your place in a video when you return. The same video must be the only one on the page and ready when it reloads. Zigzag doesn’t start playback. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- When the latest clip in a feed is playing sound, Zigzag skips checking earlier clips for sound. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- When you hover over the folded sidebar in an empty space, the divider now curves at both ends to match the corners of a page. ([#1010](https://github.com/ZigaoWang/zigzag/issues/1010))
 - In the sidebar from the screen edge, resting the pointer on a pinned tab's tile or a favorite's tile now brings its page out beside the sidebar, as resting on a tab row does. On a split's or tile group's tile, the part under the pointer is the page that comes out. Thanks to [Lakeland97](https://github.com/Lakeland97) for the report. ([#982](https://github.com/ZigaoWang/zigzag/issues/982))
 - A live folder keeps feed entries whose only link is a magnet link, titled by the name in the link. Opening one hands it to your link rule or to the app that opens magnet links, and leaves no tab behind. Thanks to [Lakeland97](https://github.com/Lakeland97) for the report. ([#976](https://github.com/ZigaoWang/zigzag/issues/976))
 - With Pinch to Show All Tabs on, pinching in on a map or another page that handles pinch itself keeps the pinch in the page, on the trackpad and on a touch screen, instead of opening Show All Tabs. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#974](https://github.com/ZigaoWang/zigzag/issues/974))
@@ -227,7 +235,7 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - On a touch screen, bookmarks in the bookmarks bar and extension buttons in the address now work like a held sidebar row: they lift, open their menu beside your finger, drag when you move away from it, and let you slide onto it to choose. Before, a bookmark couldn't be dragged by touch and opened a different menu under your finger, and an extension button's menu didn't open. ([#1006](https://github.com/ZigaoWang/zigzag/issues/1006))
 - A tab that's waking up, coming back after a relaunch or just opened no longer shows a blank white page while it loads. Its last picture stays until the page has drawn, or without one, the space's own color shows, light or dark. Pages that can't load, like a connection that isn't private or a site that took too long to answer, now sit on the space's color too, in Zigzag's own look, with the same buttons as before. ([#1029](https://github.com/ZigaoWang/zigzag/issues/1029))
 - New Tab, the empty address and the dots of your other spaces are easier to read in the sidebar, on every space color. ([#1029](https://github.com/ZigaoWang/zigzag/issues/1029))
-- On Instagram, pausing and playing a reel opened from the feed no longer lags behind your clicks. Pausing a video let Zigzag change the page's frame rate, which hid the page for a moment just as you clicked again. A page where a video or sound has played now keeps its frame rate until you leave the tab or the page reloads, wherever the page puts the video. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- Once a page has played video or audio, Zigzag no longer changes its frame rate until you leave the tab or the page reloads, even if you pause playback. ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
 - Open Section in Zigzag Mini now shows only the part you picked, laid out as it was on the page. Zooming or resizing the Mini scales it without changing its shape, scrolling stays inside it, and parts of a sidebar can be picked too. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#998](https://github.com/ZigaoWang/zigzag/issues/998))
 - With the sidebar folded to icons, the column widened over the page now always cuts the page back beside it, also after a click on a tab or a swipe between spaces, and the tab you clicked no longer leaves its × over the page once the column folds back. A split there shows each page on its own line with its icon. Over a page that's still loading or can't load, the column has a thin edge and a soft shadow, and it keeps its window buttons when Developer Mode's bar is above the page. ([#1028](https://github.com/ZigaoWang/zigzag/issues/1028))
 - The sidebar folded to icons no longer stays wide over the page after the pointer has left it, or stops widening, when a press on its edge, a menu or a scroll ended without Zigzag hearing of it. Nothing in it stays highlighted away from the pointer either. ([#1028](https://github.com/ZigaoWang/zigzag/issues/1028))
@@ -928,6 +936,31 @@ Every release of Zigzag, newest first. The app shows the notes for the version y
 - Pop-ups keep their original profile’s permissions when you move the tab that opened them to another profile.
 - If an extension fails to start, Zigzag tries once more when its side panel needs it. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
 - After a tab wakes up, going back or forward to a chapter in a video or podcast no longer reloads the page when the player jumps to that chapter.
+- When you ⌘-click a selected sidebar row to deselect it, your Favorites and pinned tiles stay selected. Thanks to [datarip](https://github.com/datarip). ([#1110](https://github.com/ZigaoWang/zigzag/pull/1110))
+- Cross-site tracking prevention is back on for every profile. In Site Controls you can allow embedded sign-in or block all third-party cookies for a site. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#801](https://github.com/ZigaoWang/zigzag/issues/801))
+- In full screen, the traffic lights float over Zigzag’s own bar or the page instead of drawing a grey strip, and an Autohide address bar returns and leaves with them. ([#1083](https://github.com/ZigaoWang/zigzag/issues/1083))
+- If WebKit stops a page while you’re watching a video, Zigzag can now put it back near where you left off. This works when the same video is ready as the page finishes reloading. ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- Switching tabs while Zigzag clears cookies no longer reloads the wrong page.
+- Large pinned folders open faster. Zigzag loads site icons only for visible items in the sidebar and folder previews. Thanks to [datarip](https://github.com/datarip). ([#1101](https://github.com/ZigaoWang/zigzag/pull/1101))
+- Dragging a pinned extension icon to reorder it no longer moves the window. ([#1105](https://github.com/ZigaoWang/zigzag/issues/1105))
+- Hover over a pinned tile in the sidebar to preview its page. ([#1112](https://github.com/ZigaoWang/zigzag/issues/1112))
+- Tabs that only use the microphone or camera no longer show a speaker icon.
+- In History, the arrow, icon and title of each group now share one line.
+- In Split View, drag a pane by the empty area below its address in the top bar. ([#1088](https://github.com/ZigaoWang/zigzag/issues/1088))
+- Force clicking a link to preview it no longer opens the link in the original tab when you lift your finger. ([#1086](https://github.com/ZigaoWang/zigzag/issues/1086))
+- In a Zigzag Mini window, the hidden toolbar appears only when you pause at the top edge. You can now click buttons at the top of the page. ([#1115](https://github.com/ZigaoWang/zigzag/issues/1115))
+- The screen-edge sidebar stays put when you drag its header or an empty area. After you switch spaces, clicking the blank page no longer clicks the window behind it. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1117](https://github.com/ZigaoWang/zigzag/issues/1117), [#1119](https://github.com/ZigaoWang/zigzag/issues/1119))
+- Outside Split View, the Bookmarks Bar now hides and returns with the address bar. Thanks to [Lakeland97](https://github.com/Lakeland97). ([#1100](https://github.com/ZigaoWang/zigzag/issues/1100))
+- When you expand the folded sidebar, the selected tab no longer flashes dark. A page waking up after a space switch stays clear of the sidebar.
+- In Split View, there’s more space between the site icon and the edge of the selected tab in the sidebar.
+- If you undo removing a pinned tab or favorite and edit the page, Redo asks before closing it. Redoing a pin also keeps tabs you opened later.
+- After you allow access to passkeys, suggestions return only if you’re still in the same field and haven’t typed anything.
+- A site can no longer send notifications after its temporary permission expires.
+- If you switch tabs as soon as you press Play, the video can now follow you into the mini player even if the page hasn’t reported it yet.
+- If you open an extension’s side panel before it finishes starting up, you can now try again if startup fails. ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- Saving several pages at once with extensions like SingleFile could leave some downloads unfinished. ([#623](https://github.com/ZigaoWang/zigzag/issues/623))
+- If you switch tabs and immediately click Clear, a page with unsaved changes now asks before closing.
+- When you let go partway through a swipe between spaces, the floating sidebar now changes color with the window.
 
 ## [1.0.1] - 2026-12-20
 

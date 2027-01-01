@@ -140,19 +140,15 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
         }
         // A seek or a new length while paused, which no tick would catch now.
         for (const kind of ['seeked', 'durationchange']) root.addEventListener(kind, sought, true);
+        if (main) {
+          root.addEventListener('timeupdate', savePlace, true);
+          for (const kind of ['pause', 'ended', 'emptied', 'seeking', 'loadstart']) root.addEventListener(kind, forgetPlace, true);
+        }
       };
       listen(document);
       // A video's events never leave its shadow root. The page is searched for such roots when it's heard and nothing
       // known in it is, and as a video in one stops: the next may be in a new one.
-      const findPlayers = (media, players) => {
-        // A clip with no sound track, left unmuted, isn't what's heard.
-        const audible = (m) => loud(m) && (m.localName === 'audio' || voiced(m));
-        // Keep each root's videos only for this report. A feed can replace them before the next one.
-        for (const root of trees()) {
-          const items = root === document ? media : Array.from(root.querySelectorAll('video, audio'));
-          if (root !== document) players.set(root, items.filter((m) => m.localName === 'video'));
-          if (items.some(audible)) return false;
-        }
+      const findShadowVideos = (players) => {
         const found = [];
         const search = (root) => root.querySelectorAll('*').forEach((e) => {
           const shadow = e.shadowRoot;
@@ -167,6 +163,18 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
           search(shadow);
         });
         search(document);
+        return found;
+      };
+      const findPlayers = (media, players) => {
+        // A clip with no sound track, left unmuted, isn't what's heard.
+        const audible = (m) => loud(m) && (m.localName === 'audio' || voiced(m));
+        // Keep each root's videos only for this report. A feed can replace them before the next one.
+        for (const root of trees()) {
+          const items = root === document ? media : Array.from(root.querySelectorAll('video, audio'));
+          if (root !== document) players.set(root, items.filter((m) => m.localName === 'video'));
+          if (items.some(audible)) return false;
+        }
+        const found = findShadowVideos(players);
         for (const root of found) {
           roots.push(root);
           listen(root);
@@ -178,11 +186,18 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
       };
       // A component's seek never reaches the window. Reuse the listener when a feed reattaches the same player.
       const chapterSeek = e => {
-        if (main) window.__zigzagSteps?.step?.sought?.(e);
-        // A child document's seek stays there. frameElement is null across origins.
-        else if (parent === top && window.frameElement) parent.__zigzagSteps?.step?.sought?.(e);
+        // A player can be several frames deep. Stop at the first cross-origin boundary.
+        let page = window;
+        while (page !== top) {
+          const frame = page.frameElement;
+          if (!frame?.isConnected) return;
+          const host = frame.ownerDocument.defaultView;
+          if (!host || host === page) return;
+          page = host;
+        }
+        page.__zigzagSteps?.step?.sought?.(e);
       };
-      if (!main && parent === top && window.frameElement) document.addEventListener('seeking', chapterSeek, true);
+      if (!main && window.frameElement) document.addEventListener('seeking', chapterSeek, true);
       const stopped = (e) => { if (heard.has(e.target)) checkPlayers = true; };
       addEventListener('scroll', () => { if (hasPlayingVideo) soon(); }, { capture: true, passive: true });
       addEventListener('resize', soon);
@@ -270,33 +285,42 @@ final class PageVideos: NSObject, WKScriptMessageHandler {
       };
       const eligible = v => !v.loop && !v.srcObject && !v.mediaKeys && !v.webkitKeys &&
         Number.isFinite(v.duration) && v.duration > 0 && /^https?:[/][/]/.test(v.currentSrc);
-      if (main) {
-        document.addEventListener('timeupdate', ({ target: v }) => {
-          if (away || list.length !== 1 || list[0] !== v || !started.has(v)) return;
-          const now = performance.now();
-          if (checkpoint && now - checkpoint.at < 5000) return;
-          if (v.paused || v.ended || v.seeking || !eligible(v) || v.currentTime < 5 ||
-              v.duration - v.currentTime < 5 || started.get(v) !== v.currentSrc ||
-              location.href.length > 8192 || !/^https?:[/][/]/.test(location.href)) return clearPlace();
-          checkpoint = { at: now, video: v };
-          post({ id, place: true, page: location.href, source: v.currentSrc, time: v.currentTime, duration: v.duration });
-        }, true);
-        for (const event of ['pause', 'ended', 'emptied', 'seeking', 'loadstart']) {
-          document.addEventListener(event, e => { if (checkpoint?.video === e.target) clearPlace(); }, true);
-        }
+      function savePlace({ target: v }) {
+        if (away || list.length !== 1 || list[0] !== v || !started.has(v)) return;
+        const now = performance.now();
+        if (checkpoint && now - checkpoint.at < 5000) return;
+        if (v.paused || v.ended || v.seeking || !eligible(v) || v.currentTime < 5 ||
+            v.duration - v.currentTime < 5 || started.get(v) !== v.currentSrc ||
+            location.href.length > 8192 || !/^https?:[/][/]/.test(location.href)) return clearPlace();
+        checkpoint = { at: now, video: v };
+        post({ id, place: true, page: location.href, source: v.currentSrc, time: v.currentTime, duration: v.duration });
+      }
+      function forgetPlace(e) {
+        if (checkpoint?.video === e.target) clearPlace();
       }
       window.__zigzagVideos = {
         // Once, when the automatic reload finishes. Leave late players and a site's own resume alone.
         restorePlace(page, source, time, duration) {
           if (!main || away || pressed || location.href !== page) return;
+          // A paused component on the reloaded page hasn't been discovered through sound yet.
           const videos = document.querySelectorAll('video');
-          if (videos.length !== 1) return;
-          const v = videos[0];
-          if (!eligible(v) || v.currentSrc !== source || v.duration !== duration || v.seeking ||
+          if (videos.length > 1) return;
+          const players = new Map();
+          findShadowVideos(players);
+          let v = videos[0];
+          for (const clips of players.values()) {
+            if (v || clips.length !== 1) return;
+            v = clips[0];
+          }
+          if (!v || !v.paused || !eligible(v) || v.currentSrc !== source || v.duration !== duration || v.seeking ||
               v.currentTime !== 0 || v.ended || v.readyState < 1) return;
           try { v.currentTime = time; } catch {}
         },
-        report: () => { report(true); return true; },
+        report: (onlyIfVideo = false) => {
+          if (onlyIfVideo && !trees().some(root => root.querySelector('video'))) return false;
+          report(true);
+          return true;
+        },
         look: () => {
           const media = readMedia(), players = new Map();
           if (!findPlayers(media, players)) return false;
@@ -762,11 +786,18 @@ final class CaptureSound: NSObject, WKScriptMessageHandler {
       };
       // Every video and audio of the frame: in its document, in a shadow root, or only played.
       const media = (body, enough) => {
-        each(played, body);
-        if (enough && enough()) return;
-        const untracked = (m) => { if (!call(has, seen, m)) body(m); };
+        // Feeds usually start the newest clip. Still prune dead references even when
+        // that clip settles the sound check. Hold and capture need the whole set.
+        const tail = enough && played.length ? played[played.length - 1] : null;
+        const newest = tail && Ref ? call(deref, tail) : tail;
+        if (newest) body(newest);
+        each(played, m => { if (m !== newest && !enough?.()) body(m); });
+        if (enough?.()) return;
+        const untracked = (m) => { if (!enough?.() && !call(has, seen, m)) body(m); };
         Array.prototype.forEach.call(call(query, document, 'video, audio'), untracked);
-        each(roots, (r) => Array.prototype.forEach.call(call(queryIn, r, 'video, audio'), untracked));
+        each(roots, r => {
+          if (!enough?.()) Array.prototype.forEach.call(call(queryIn, r, 'video, audio'), untracked);
+        });
       };
       let hasCaptured = false;
       const heardNow = () => {
@@ -779,7 +810,7 @@ final class CaptureSound: NSObject, WKScriptMessageHandler {
           each(info.processors, (p) => { if (!call(has, fed, p)) other = true; });
         });
         const heard = (m) => {
-          call(put, held, m, m.srcObject);
+          if (hasCaptured) call(put, held, m, m.srcObject);
           if (m.paused || m.ended || m.muted || !(m.volume > 0)) return;
           if (m.srcObject && isCapture(m.srcObject)) capture = true; else other = true;
         };

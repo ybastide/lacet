@@ -1,14 +1,16 @@
 # Address bar above the page
 
 ## The choices
-- Settings › Appearance › Address bar above the page › Off → back, forward, reload and the address stay in the sidebar, with no bar above the page.
+- Settings › Appearance › Address bar above the page is a switch: Off → back, forward, reload and the address stay in the sidebar, with no bar above the page; On → they're in a bar above the page.
   Test: TopBarTests.theThreeAddressBarChoicesPlaceTheBar
-- Address bar above the page › Always → they're in a bar above the page that's always there.
+  Test: SettingsPageTests.theAddressBarTogglesMapTheThreePlaces
+- With Address bar above the page on, Hide automatically is a switch: Off → the bar stays above the page (Always); On → the same bar, there when a page opens, goes away as you read down (Autohide).
   Test: TopBarTests.theThreeAddressBarChoicesPlaceTheBar
-- Address bar above the page › Autohide → the same bar, there when a page opens, that goes away as you read down.
-  Test: TopBarTests.theThreeAddressBarChoicesPlaceTheBar
+  Test: SettingsPageTests.theAddressBarTogglesMapTheThreePlaces
 - The old Address bar above the page switch turned on → Always; the switch is still written, so an older Zigzag keeps the bar.
   Test: TopBarTests.theOldSwitchIsAlwaysAndStillWrittenForAnOlderZigzag
+- Settings › Appearance › Top bar size › Compact → the bar is shorter, with its buttons, address and split strips centered on its line; the sidebar's top row and toggle, the page and Autohide's travel follow. The bar still fits the address at every Sidebar size, and Full keeps the usual height. The bookmarks row directly under either bar stays 26pt high.
+  Test: TopBarTests.compactTopBarCentersItsControlsAndEveryRowFollows
 - Autohide turned off with the bar away → it comes straight back.
   Test: TopBarTests.turningAutohideOffBringsTheBarBack
 - ⌘L, whichever the choice → the address opens for editing where it shows, with the URL selected: in the bar, or in
@@ -17,6 +19,103 @@
   Test: TopBarTests.commandLEditsTheAddressWhereItShows
   Test: AddressTests.popupsOpenWhereTheAddressIs
   Test: PaneStripsTests.openLocationWithNoOtherAddressEditsThePanesStrip
+- Dragging the grip at the bottom edge of the bar above the page → the bar and its page, sidebar row, bookmarks row and split strips follow the pointer between Full and Compact. Only a bar with room between the two sizes, a bar that is on screen and not put away, and a grip the sidebar doesn't cover show it. The height stops at both ends, and nothing is saved until release.
+  Test: TopBarTests.draggingTheGripFollowsThePointerWithoutSaving
+  Test: TopBarTests.draggingInSplitViewResizesTheRowAndItsStrips
+  Test: TopBarTests.theGripHidesWithTheBarAutohideAndTheFloatingSidebar
+  Test: TopBarTests.theGripHidesWhenTheBarHasOneHeight
+  Test: TopBarTests.topBarGripIsThereInEveryWindowShape
+- Releasing the grip → the bar moves to the preset nearest the release point with the usual ease-out, or straight there with Reduce Motion, then saves it for every window. Closing the window during the snap saves the chosen size immediately. Double-clicking the grip resets it to Full. Grabbing it again while it moves starts a new drag at the displayed height.
+  Test: TopBarTests.grabbingTheGripDuringASettleTakesOverAtTheShownHeight
+  Test: TopBarTests.releasingTheGripSnapsAndSavesTheNearerPreset
+  Test: TopBarTests.theGripSnapsAtTheReleasePointAfterAReversal
+  Test: TopBarTests.doubleClickingTheGripResetsToFull
+  Test: TopBarTests.aDragInOneWindowMovesEveryWindowsBar
+  Test: TopBarTests.closingTheWindowFinishesTheTopBarSnap
+  Test: TopBarTests.settlingFollowsTheCurveAndSkipsItWithReduceMotion
+- As a slider to VoiceOver → the grip reads “Top bar size”, Full or Compact; incrementing picks Full and decrementing picks Compact, through the same path as Settings.
+  Test: TopBarTests.theGripIsASliderBetweenTwoSizes
+- In The Whole Screen the revealed bar’s grip still resizes the bar but does not offer the Bookmarks Bar, which
+  cannot show in that mode.
+  Test: TopBarTests.theWholeScreenDoesNotOfferTheBookmarksBarOnAPull
+- Drag past Full with the Bookmarks Bar hidden → the grip offers “Show bookmarks bar”. Release there to show the row in every window, or drag back to cancel.
+  Test: TopBarTests.pullingTheGripPastFullOffersAndShowsTheBookmarksBar
+
+## Collapsing the bar
+- Dragging the grip above Compact by a small threshold shows Hide; released there, the bar collapses completely
+  and the address returns to the sidebar, while the choice in Address bar above the page stays as it was. Released
+  above Compact before that threshold, it still snaps to the nearer of Compact and Full.
+  The release point decides even if the pointer reversed after the last drag event.
+  Test: TopBarTests.draggingAboveCompactCollapsesOnlyPastTheThreshold
+  Test: TopBarTests.releasingTheGripBackAtCompactCancelsHideInBothWindows
+- Pulling a collapsed bar down brings it back: past a small threshold it enters at Compact and grows toward Full,
+  snapping to whichever preset is nearer on release; dragging back above that threshold after it appears leaves it
+  at Compact and snaps there on release, except dragging back up to the original press point before releasing
+  cancels the pull-out and leaves the bar collapsed in every window with its saved size and placement unchanged.
+  Always comes back open. Autohide still hides and returns. Pulling past Full offers the hidden Bookmarks Bar
+  without changing the placement or locking the top bar open.
+  Test: TopBarTests.pullingACollapsedBarDownEntersAtCompactAndSnaps
+  Test: TopBarTests.pullOutDraggingBackAboveThresholdSnapsToCompact
+  Test: TopBarTests.pullingCollapsedBarBackToPressPointCancelsInEveryWindow
+  Test: TopBarTests.pullOutRestoresAlwaysAndAutohideWithoutLocking
+  Test: TopBarTests.overDraggingPastFullDoesNotLatchOrChangePlace
+- Only a bar in use for the address (Always or Hide automatically) is offered the grip and pull-out; with Off
+  there is no bar to collapse or pull out. In full screen the native title bar and menu bar rules apply instead
+  of a collapsed state. While collapsed the page takes the bar's room, the sidebar keeps its state and holds the
+  address, each split pane's strip returns to its page, and the window buttons follow the same rules as with no
+  bar; pulling back out restores them.
+  Test: TopBarTests.collapsingIsOfferedOnlyWithTheBarInUse
+  Test: TopBarTests.collapsedBarKeepsPlacementAndLayoutLikeNoBar
+  Test: TopBarTests.collapsedBarInSplitReturnsStripsAndPullingThemBack
+  Test: TopBarTests.fullScreenLeavesNoCustomCollapsedState
+- Collapsing is shared across the app's windows and is kept while the app runs; it is not saved or synced.
+  Settings › Appearance › Address bar above the page still shows the chosen placement, clears the collapsed
+  state when a choice is made (Always or Hide automatically brings the bar back; Off turns it off), and changing
+  Top bar size does not bring a collapsed bar back.
+  Test: TopBarTests.collapsingAndPullingOutInOneWindowMovesEveryWindow
+  Test: TopBarTests.settingsAddressPlaceRestoresAndClearsTheCollapsedBar
+
+## Peeking at a collapsed bar
+- With a windowed bar above the page collapsed, a small centered peek sits about 5 pt below the top edge; the
+  top band stays usable for native window resizing and titlebar behavior. Only the small centered grip is a hit
+  target and shows the row-resize cursor, not a full-width hover strip over page content or scrollbars. The peek is
+  an overlay: the page does not move until the grip is dragged, and moving away hides it.
+  Test: TopBarTests.topBarPeekGeometryIsCenteredBelowTheTopEdge
+  Test: TopBarTests.topBarPeekIsOnlySmallCenteredOverlay
+  Test: TopBarTests.topBarPeekRetractsWhenThePointerLeaves
+- The peek is offered only where the top bar is in use (Always or Hide automatically), never with Off, in full
+  screen or in The Whole Screen, and in every window sharing the collapsed state. Grabbing it pulls the bar back out
+  through the collapsed bar's Compact/Full pull-out, restoring the chosen placement and split strips; traffic lights
+  stay reachable. Releasing at the press point cancels the pull even if the last drag went farther.
+  Test: TopBarTests.topBarPeekIsOfferedOnlyForCollapsedInUseWindows
+  Test: TopBarTests.topBarPeekIsShownInEveryCollapsedWindow
+  Test: TopBarTests.topBarPeekPullsTheCollapsedBarBackOut
+  Test: TopBarTests.topBarPeekInSplitViewPullsBackThePanesStrips
+  Test: TopBarTests.topBarPeekStaysClearOfTrafficLights
+- VoiceOver's press on the peek, or on its Show top bar button exposed while the visual peek waits for the pointer,
+  restores the collapsed bar to its saved size and placement (Always or Autohide) as releasing a pull-out drag does,
+  without latching Autohide open. View › Show Top Bar does the same without hovering and is available only while the
+  bar is collapsed. Both actions keep the saved preset when Compact and Full are the same height.
+  Test: TopBarTests.topBarPeekAccessibilityPressRestoresTheBar
+  Test: TopBarTests.topBarPeekIsReachableWithoutHovering
+
+## The collapse toast
+- Collapsing the bar shows one brief toast in the window that collapsed, never at launch or in other windows: it
+  says the bar is hidden and how to bring it back by dragging down from the top, with Undo as its only action.
+  Dismissing or ignoring it leaves the bar collapsed, recoverable from the top edge, and leaves the stored
+  placement unchanged. In the narrowest window with a longer translation, its words and Undo fit.
+  Test: TopBarTests.collapsingShowsOneToastWithUndo
+  Test: TopBarTests.dismissingTheToastLeavesCollapseAndStoredPlacement
+  Test: PseudoLocalizedLayoutTests.topBarCollapseToastFits
+- Undo brings the bar back in the placement it had before collapsing, with that placement's normal behaviour in
+  every window. It leaves Address bar above the page, Settings' choice, the stored and synced address placement,
+  and other windows' placement unchanged.
+  Restoring from another window through View or VoiceOver dismisses the Undo offer.
+  Test: TopBarTests.undoRestoresThePreviousPlacement
+  Test: TopBarTests.restoringTheBarFromAnotherWindowDismissesUndo
+- Keeping the bar hidden for good is Address bar above the page Off in Settings; the collapse toast never changes
+  the placement for any window.
+  Test: TopBarTests.settingsAddressPlaceRestoresAndClearsTheCollapsedBar
 
 ## What the address shows
 - Settings › Appearance › Address shows › Site only, as it starts → the site alone wherever the address rests: in the
@@ -59,6 +158,9 @@
 - Settings › Appearance › Address bar width, with the address above the page → Standard, as it starts, or Wide. With
   the address in the sidebar the setting isn't there: it's as wide as the sidebar.
   Test: AddressOptionsTests.theWidthIsOfferedOnlyWithTheAddressAboveThePage
+- Address bar width and Top bar size in Settings open in a second window → both rows hide and return together when
+  Address bar above the page or Hide automatically changes, there or elsewhere.
+  Test: AddressOptionsTests.theWidthAndTopBarSizeRowsComeAndGoTogetherInASecondWindow
 - Wide → the address takes the room between the buttons at the bar's two ends, 960 points at most, centered over the
   page while that leaves it clear of them.
   Test: AddressOptionsTests.wideTakesTheBarsRoomUpToItsLimit
@@ -224,8 +326,10 @@
 - The bar slides on its own (settling, the pointer at the top, ⌘L) → the page scrolls by as much, so what's under the
   pointer stays there; only where the page can't scroll that far (at its very top) does it move.
   Test: TopBarTests.aBarMovingOnItsOwnKeepsThePageUnderThePointer
-- The Bookmarks Bar is on → its row slides with the bar.
+- Outside Split View, the Bookmarks Bar is on → its row slides fully out of the window and back with the address bar.
   Test: TopBarTests.theBookmarksBarSlidesWithTheBar
+  Test: TopBarTests.theBookmarksRowLeavesTheWindowWithTheBar
+  Test: TopBarTests.theBookmarksRowSlidesBackInWithTheBar
 - Scroll while it slides on its own → the bar and the page move with your fingers together, neither runs ahead.
   Test: TopBarTests.aScrollThatCatchesASlidingBarKeepsItOnThePage
 - At the page's end the bar goes and comes as anywhere else: the content doesn't jump by the bar's height.

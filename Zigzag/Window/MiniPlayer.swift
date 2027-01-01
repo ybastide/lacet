@@ -211,37 +211,45 @@ final class MiniPlayer {
         guard let webView = tab.webView as? BrowserWebView else { return }
         let frames = PageVideos.shared.frames(in: webView)
         let said = PageVideos.shared.reportedAt(in: webView)
-        // Pressed in since it last spoke, a page with a video may be starting one.
-        let behind = frames.contains { !$0.videos.isEmpty } && webView.pressedAt.map { pressed in said.map { pressed > $0 } ?? true } == true
-        guard PageVideos.shared.playing(in: webView, any: true) != nil || tab.isPlayingAudio || behind else { return }
+        let leftAt = Date()
+        let hasVideo = frames.contains { !$0.videos.isEmpty }
+        // A player with no source until Play may not have sent even its first report.
+        // Check once on a quick switch, without polling ordinary pages after a click.
+        if !tab.isPlayingAudio, PageVideos.shared.playing(in: webView, any: true) == nil {
+            guard !tab.isLeavingPage, let press = webView.pressedAt, press > (said ?? .distantPast),
+                  hasVideo || leftAt.timeIntervalSince(press) <= Self.secondLookLimit else { return }
+        }
+        let probe = !hasVideo && !tab.isPlayingAudio
         // Out of the window a video won't start: kept in it, out of sight, for the second look, as a page you can hear is.
         let kept = !tab.isPlayingAudio && webView.window != nil && Self.isInPageCard(tab.pageHolder)
-        if kept { keepInWindow(webView, of: tab) }
-        let id = tab.id, taken = model.tab, leftAt = Date()
-        lastLeft[id] = leftAt
+        if kept { keepInWindow(webView, of: tab, checkingForVideo: probe) }
+        let id = tab.id, taken = model.tab
         let look = SecondLook(tab: tab, page: webView)
         secondLooks[id]?.cancel()
         secondLooks[id] = look
         Task { [weak self, weak tab] in
             var took = false
             defer {
-                if let self {
-                    if self.lastLeft[id] == leftAt { self.lastLeft[id] = nil }
-                    if self.secondLooks[id] === look { self.secondLooks[id] = nil }
+                // A quick return and another leave can park the same page for a new look.
+                if let self, self.secondLooks[id] === look {
+                    self.secondLooks[id] = nil
+                    if kept, !took, tab?.isPlayingAudio != true, !(tab.map(self.isOnScreen) ?? false) {
+                        self.unpark { $0.webView === webView }
+                    }
                 }
-                // Nothing followed: a page you can't hear goes out of the window, as it would have.
-                if kept, !took, let self, tab?.isPlayingAudio != true, !(tab.map(self.isOnScreen) ?? false) { self.unpark { $0.webView === webView } }
             }
             var asked = Date.distantPast
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             while Date().timeIntervalSince(leftAt) < Self.secondLookLimit {
                 // Its tab closed, its page went, or the player finished meanwhile: nothing more is asked of it.
-                guard look.goesOn, let self, let tab, !self.isOnScreen(tab), self.lastLeft[id] == leftAt else { return }
+                guard look.goesOn, let self, let tab, !self.isOnScreen(tab) else { return }
                 // The page is asked again every 150 ms: a video just pressed may take a moment to start.
                 if Date().timeIntervalSince(asked) >= 0.15 {
                     asked = Date()
                     let frames = PageVideos.shared.frames(in: webView)
-                    if frames.isEmpty {
+                    if probe && frames.allSatisfy({ $0.videos.isEmpty }) {
+                        guard await PageVideos.shared.run("report", [("onlyIfVideo", true)], in: nil, of: webView) as? Bool == true else { return }
+                    } else if frames.isEmpty {
                         _ = await PageVideos.shared.run("report", in: nil, of: webView)
                     } else {
                         for frame in frames { _ = await PageVideos.shared.run("report", in: frame, of: webView) }
@@ -251,7 +259,7 @@ final class MiniPlayer {
                     #endif
                 }
                 guard look.goesOn, let controller = self.controller, self.model.tab == taken,
-                      PictureInPicture.followsTabs, !self.isOnScreen(tab), self.lastLeft[tab.id] == leftAt, controller.tabManager.tab(with: tab.id) === tab,
+                      PictureInPicture.followsTabs, !self.isOnScreen(tab), controller.tabManager.tab(with: tab.id) === tab,
                       Date().timeIntervalSince(leftAt) <= Self.secondLookLimit else { return }
                 // Its sound may reach the tab a moment after the video starts.
                 if !Self.isSilenced(tab), controller.tabManager.selectedTab != nil, PageVideos.shared.followed(in: webView, leavingPage: tab.isLeavingPage) != nil {
@@ -277,15 +285,17 @@ final class MiniPlayer {
     final class SecondLook {
         private weak var tab: Tab?
         private weak var page: WKWebView?
+        private let document: Int
         private(set) var isCancelled = false
 
         init(tab: Tab, page: WKWebView) {
             self.tab = tab
             self.page = page
+            document = tab.documentCommits
         }
 
         /// Its tab is open and still shows the page, and nothing called it off meanwhile.
-        var goesOn: Bool { !isCancelled && tab?.isClosed == false && tab?.webView === page }
+        var goesOn: Bool { !isCancelled && tab?.isClosed == false && tab?.webView === page && tab?.documentCommits == document }
 
         func cancel() { isCancelled = true }
     }
@@ -303,8 +313,6 @@ final class MiniPlayer {
     static let secondLookLimit: TimeInterval = 1
     /// How long you stay away from a tab before the card takes its page: back before that, the page was never touched.
     static let stayDelay: TimeInterval = 0.3
-    /// When each tab waiting for its video to follow was last left.
-    private var lastLeft: [UUID: Date] = [:]
     /// The second looks waiting on tabs' videos, by tab: called off as a page goes or the player finishes.
     private var secondLooks: [UUID: SecondLook] = [:]
     /// When the tabs of the last switch were left, for `stayDelay`.
@@ -321,9 +329,15 @@ final class MiniPlayer {
         return PageVideos.shared.playing(in: webView, any: true) != nil
     }
 
+    static func reportingTab(for page: WKWebView, in manager: TabManager) -> Tab? {
+        guard let tab = (page as? BrowserWebView)?.owner, tab.webView === page else { return nil }
+        let member = if let id = tab.bookmarkID { manager.bookmarkTab(for: id) } else { manager.tab(with: tab.id) }
+        return member === tab ? tab : nil
+    }
+
     /// A page reported: its row offers Show Video, or stops offering it.
     private func showableChanged(in page: WKWebView) {
-        guard let controller, let tab = controller.tabManager.allTabs.first(where: { $0.webView === page }) else { return }
+        guard let controller, let tab = Self.reportingTab(for: page, in: controller.tabManager) else { return }
         // A page here has a video: the next card's panel is made now, not as you switch.
         if PageVideos.shared.frames(in: page).contains(where: { !$0.videos.isEmpty }) { readyPanel() }
         let can = canShow(tab)
@@ -348,10 +362,11 @@ final class MiniPlayer {
     #endif
 
     /// Keeps a page that's leaving the screen in the window, out of sight, until it stops playing (`park`).
-    private func keepInWindow(_ webView: BrowserWebView, of tab: Tab) {
+    private func keepInWindow(_ webView: BrowserWebView, of tab: Tab, checkingForVideo: Bool = false) {
         guard let holder = tab.pageHolder else { return }
         park(webView, of: tab, frame: nil)
         tab.isKeptForSound = true
+        tab.isCheckingForVideo = checkingForVideo
         parking.park(holder)
         parkedPageReported(webView)
     }
@@ -626,7 +641,6 @@ final class MiniPlayer {
         // Made ahead of time and used again (`readyPanel`): making a window waits on the window server, which a
         // switch never should.
         let panel = freePanel ?? madePanel()
-        panel.take(card)
         self.panel = panel
         isLive = false
         showsLive = false
@@ -635,11 +649,11 @@ final class MiniPlayer {
         isFolded = false
         couldDock = false
         // Out of sight until it has its picture (`reveal`), a frame or two on.
-        Tokens.Motion.withoutAnimation { card.layer?.opacity = 0 }
         hiddenCard = card
-        // Docked is the choice and the sidebar can show it: straight into it, the rows making room as it goes in.
+        // Dock directly so AppKit doesn't move every control through a second window.
         controller.sidebar.layoutSubtreeIfNeeded()
-        if shouldDock { dock(animated: true) }
+        if shouldDock { dock(animated: true) } else { panel.take(card) }
+        Tokens.Motion.withoutAnimation { card.layer?.opacity = 0 }
         // Its row took the room it needed: it floats.
         if isDocked, !shouldDock { undock(animated: false) }
         place()
@@ -945,18 +959,18 @@ final class MiniPlayer {
         // Closed or replaced meanwhile: it goes as it is, unseen.
         guard self.card === card, !card.isGoing else { return }
         if !card.isDocked { panel?.orderFrontRegardless() }
+        // Docked, out of its row; floating, in place.
+        Tokens.Motion.present(card, from: .point(CGPoint(x: 0.5, y: card.isDocked ? 1 : 0.5)), entering: true)
         #if DEBUG
         debugLog("miniplayer shows at \(card.globalFrame), \(card.isDocked ? "docked" : "floating"), \(card.hasStill ? "a still" : isLive ? "its page" : "no picture")")
         debugRevealed?()
         #endif
-        // Docked, out of its row; floating, in place.
-        Tokens.Motion.present(card, from: .point(CGPoint(x: 0.5, y: card.isDocked ? 1 : 0.5)), entering: true)
     }
     #if DEBUG
     /// Scripted checks: the card waits to show until `debugReveal`.
     var debugRevealHeld = false
     var debugCardHidden: Bool { hiddenCard != nil }
-    /// Scripted checks: called as the card shows.
+    /// Scripted checks: called once the card's fade has been scheduled.
     var debugRevealed: (() -> Void)?
     /// Scripted checks: called as the card takes its page, the page not yet told.
     var debugTaken: (() -> Void)?
@@ -1089,6 +1103,7 @@ final class MiniPlayer {
     private func parkedPageReported(_ webView: BrowserWebView) {
         guard let index = parked.firstIndex(where: { $0.webView === webView }) else { return }
         if Self.playsOn(webView, of: parked[index].tab) {
+            parked[index].tab?.isCheckingForVideo = false
             parked[index].stopped?.cancel()
             parked[index].stopped = nil
             return
@@ -1116,6 +1131,7 @@ final class MiniPlayer {
         guard !going.isEmpty else { return }
         parked.removeAll(where: which)
         for entry in going {
+            entry.tab?.isCheckingForVideo = false
             entry.stopped?.cancel()
             entry.card?.release()
             if let holder = entry.holder { parking.release(holder) }
@@ -2802,6 +2818,11 @@ final class MiniPlayerView: NSView {
     }
     /// The dark card with the site's name covers the picture.
     var debugPlaceholderShows: Bool { !placeholder.isHidden }
+    private(set) weak var debugFirstWindow: NSWindow?
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if debugFirstWindow == nil { debugFirstWindow = window }
+    }
     /// The hover shade's place in the card, and its corners.
     var debugShade: (frame: NSRect, radius: CGFloat) { (convert(scrim.frame, from: scrim.superview), controls.layer?.cornerRadius ?? 0) }
     /// Where the page shows through the card's black, docked; nil where it all shows.

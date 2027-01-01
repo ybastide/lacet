@@ -74,6 +74,7 @@
   Test: LeavePageTests.aPageThatTakesLongerStillAsks
   Test: LeavePageTests.aSlowPageWithNothingToLoseCloses
   Test: LeavePageTests.aCloseAsWebKitsWaitRunsOutIsntTheAnswer
+  Test: LeavePageTests.aCloseWhileAskingWaitsForTheAnswer
   Test: LeavePageTests.aCloseRightAfterStayIsWebKitsOwn
 - Back in a tab a link opened, with nothing earlier in it (the button, its shortcut or a swipe), closes that tab → its page asks the same first; Stay keeps the tab where it was, in its split too.
   Test: LeavePageTests.backToTheOpenerAsksAndStayKeepsTheTab
@@ -117,8 +118,16 @@
 - Close a page with its own alert, confirm or prompt up → the dialog goes unanswered, as with Cancel, and the page closes, or asks “Leave this page?” if it has changes it may lose.
   Test: LeavePageTests.aPagesOwnDialogsGoAsItCloses
   Test: LeavePageTests.aPopUpsOwnDialogsGoAsItCloses
-- Remove an open pinned page or favorite, from its menu or with ⌫ on picked rows → its page asks the same first; Stay keeps it where it was, open.
+- Remove an open pinned page or favorite, from its menu or with ⌘⌫ on picked rows and cards → its page asks the same first; Stay keeps it where it was, open.
   Test: LeavePageTests.removingAnOpenPinnedPageOrFavoriteAsksAndStayKeepsIt
+- Undo the removal of a favorite, then edit its page, even if you first opened it after Undo → Redo asks before closing it. Stay keeps the page and leaves Redo available.
+  Test: LeavePageTests.redoingRemovalAsksTheRestoredPage
+- Undo deleting a selection of pins and tabs, then edit a restored tab → Redo asks before removing anything. Stay keeps the whole selection and leaves Redo available.
+  Test: LeavePageTests.redoingMixedRemovalKeepsBothPagesAndRedoOnStay
+- Open a selected pin while another selected page is asking to leave → Delete stops without closing the newly opened page or the rest of the selection.
+  Test: LeavePageTests.deletingPickedRowsDoesNotCloseAPinOpenedDuringTheQuestion
+- ⌘⌫ on a pinned page whose form is filled but not sent and another picked tab → it asks before either closes, and Stay keeps both. Redo asks again after editing the restored form since Undo, and Stay keeps the restored page and card.
+  Test: LeavePageTests.commandDeleteWithAFilledPinnedFormAndTabAsksAndRedoAsksAgain
 - A page that asks as it closes with the tab overview up → the overview goes and the page shows, with its question.
   Test: LeavePageTests.aPageThatAsksUnderTheOverviewShows
 - ⌫ or ⌘W on a card in the tab overview → its tab closes and the arrow keys go on to the next card, or the one before at the end. Pressed again before its page has asked → no other tab closes.
@@ -221,6 +230,8 @@
   Test: SidebarRowMenuTests.aStepBeforeASplitCameBackStillUndoes
   Test: SidebarRowMenuTests.aSplitsLayoutAndATabsIconUndoAfterThePageCameBack
   Test: LinkListTests.redoAfterOneCameBackPutsThemAllBack
+- Reopen a tab and open another page before undoing a pin → Redo pins the original tab and keeps both other pages open.
+  Test: FieldUndoTests.redoingAPinAfterReopeningATabKeepsLaterPages
 - ⌘Z in a page, or Edit › Undo → takes back what you typed there or the sidebar's last step, whichever came last; Edit names it. Never typing in a page you can't see. ⇧⌘Z does each again.
   Test: FieldUndoTests.undoNeverReachesTypingInAnotherTab
   Test: FieldUndoTests.undoAndRedoInAPageGoThroughItsTypingAndTheSidebarInTurn
@@ -404,16 +415,18 @@
   Test: InPageMiniPolicyTests.theToolbarHidingSettingIsOffUntilTurnedOn
   Test: InPageMiniPolicyTests.thePreferenceChoosesStandaloneChromeAndInPageStaysOverlay
   Test: InPageMiniHostTests.theSharedPreferenceChoosesStandaloneChromeWhileDockedStaysOverlay
-- Hide the Mini’s toolbar when not in use on → every standalone Zigzag Mini (links from Zigzag or another app, moved tabs, relaunch restores and Minis expanded from a page) fills its window with the page; the toolbar comes down near the top, goes back up after the shared delay, and stays down while editing or searching; the edge preview keeps its toolbar over the page.
+- Hide the Mini’s toolbar when not in use on → every standalone Zigzag Mini (links from Zigzag or another app, moved tabs, relaunch restores and Minis expanded from a page) fills its window with the page; the toolbar comes down when the pointer rests at the top edge for 0.2 seconds, goes back up after the shared delay, and stays down while editing or searching; the edge preview keeps its toolbar over the page.
   Test: MiniWindowTests.theToolbarHidingPreferenceAppliesToEveryStandaloneOpener
   Test: InPageMiniHostTests.aPromotedMiniFollowsTheStandaloneChromePreference
   Test: InPageMiniHostTests.overlayChromeStaysForSearchingAndEditingThenHidesAwayFromTheTop
   Test: InPageMiniHostTests.theEdgePreviewKeepsOverlayChromeWhateverThePreference
+- Move across the top edge of a standalone Mini to click the page, or press before the toolbar opens → the toolbar stays hidden and the page gets the click (#1115).
+  Test: InPageMiniHostTests.aHiddenToolbarLeavesPageClicksAloneUntilThePointerRestsAtTheEdge
 - Window › Keep on Top with the keyboard in a Mini docked over the page → it's the browser window's, and the Mini stays over it.
   Test: KeepOnTopTests.aMiniOverThePageIsPartOfItsWindow
 - Two links clicked in another app, each in its own Mini, then both Minis closed → you're back in that app, as with one.
   No test yet.
-- Hide the Mini’s toolbar when not in use turned on or off → open standalone Zigzag Minis change at once; a hidden toolbar comes down near the top even while the Mini isn't the front window, and the window's traffic lights hide and show with it. ⌘W and the Window menu still close, minimize and zoom it.
+- Hide the Mini’s toolbar when not in use turned on or off → open standalone Zigzag Minis change at once; a hidden toolbar follows the same edge gesture even while the Mini isn't the front window, and the window's traffic lights hide and show with it. ⌘W and the Window menu still close, minimize and zoom it.
   Test: InPageMiniHostTests.openMinisFollowTheToolbarSettingAtOnce
   Test: InPageMiniHostTests.aHiddenToolbarFollowsThePointerWhenTheMiniIsNotKey
   Test: InPageMiniHostTests.theTrafficLightsHideAndShowWithTheToolbar
@@ -938,8 +951,10 @@
   Test: WokenPageTests.whatYouSentAsYouLeftNoLongerKeepsTheTabAwake
 - A page too busy to answer as you leave it, with a page of another site here before it does → the answer isn't taken for that page's.
   Test: WokenPageTests.aLateAnswerIsntTakenForTheNextPages
-- WebKit stops a visible page while a video you started is playing → on the automatic reload, if the same single video is ready and still at the beginning, seek to its last known position without starting it. Leave streams, changed sources, a player already in use and ordinary reloads alone. Keep the position in memory only (#1021).
+- WebKit stops a page while a video you started is playing → on the automatic reload, immediately if visible or when you return to a background tab, if the same single video is ready and paused at the beginning, seek to its last known position without starting it. Leave streams, changed sources, a player already in use and ordinary reloads alone. Keep the position in memory only (#1021).
+  Test: MiniPlayerPageTests.recoveryLeavesAPlayingVideoAtZeroAlone
   Test: WokenPageTests.aVisibleStoppedPageGetsItsVideoPositionBackOnlyOnce
+  Test: WokenPageTests.aBackgroundVideoRecoversOnlyOnAutomaticReload
   Test: MiniPlayerPageTests.onlyASingleUserStartedVideoSavesItsPlace
 - Go to a tab whose page stopped out of sight and has been loaded again since (Reload Page) → its page is there as it is, not loaded once more; one still on its way comes with that load.
   Test: WokenPageTests.aStoppedPageLoadedAgainIsntReloadedAsYouGoToIt
@@ -975,7 +990,7 @@
   Test: MiniWindowTests.oneBackAfterARestartStartsNoSoundOnItsOwn
 - A sleeping tab woken, or one restored after a relaunch → its page is the site's page now, not a copy kept from before.
   Test: UnloadedTabTests.aRestoredPageIsTheSitesPageNowNotWebKitsOldCopy
-- A sleeping tab woken, one restored after a relaunch, or a duplicated one, then Back or Forward, by button, menu or swipe, to a route of its page that WebKit no longer tells the page about (reddit) → if the page has drawn nothing for it within a second, the route is loaded from the site, with the history kept; a swipe's picture of it stays until that load has drawn. No reload is needed if the page draws the route, jumps to a heading or seeks to a chapter, including in a web component or a same-origin child frame.
+- A sleeping tab woken, one restored after a relaunch, or a duplicated one, then Back or Forward, by button, menu or swipe, to a route of its page that WebKit no longer tells the page about (reddit) → if the page has drawn nothing for it within a second, the route is loaded from the site, with the history kept; a swipe's picture of it stays until that load has drawn. No reload is needed if the page draws the route, jumps to a heading or seeks to a chapter, including in a web component or nested frames from the same origin.
   Test: UnloadedTabTests.backInARestoredTabLoadsARouteThePageNeverDraws
 
 ## Locking the screen
@@ -1119,8 +1134,9 @@
   Test: FramePacingTests.aVideoInADialogFromAMediaSourceKeepsThePageInSight
   Test: FramePacingTests.aClickThatPausesTheVideoNeverHidesThePage
   Test: FramePacingTests.aRouteChangeKeepsThePageWaiting
-- Once the main frame has reported playback, another click and the pause after it need no further media query or page-wide search, even after a feed removes the clip (#1019).
+- Once the main frame reports playback or Zigzag confirms it in another frame or a closed shadow root, another click and the pause after it need no further media query or page-wide search, even after a feed removes the clip (#1019).
   Test: FramePacingTests.aKnownPlayerNeedsNoFurtherSearch
+  Test: FramePacingTests.hidingWhileWaitingForTheRateReply
 - A page held near 60 → only that page's setting changes; other pages, new ones, and Zigzag's own sidebar, swipes and animations keep the display's full rate.
   Test: FramePacingTests.holdingAPageLeavesZigzagAtTheFullRate
 - The same report, for a site held for late answers → says so: answering clicks late.
@@ -1166,6 +1182,9 @@
 - The same, the first time you leave the tab, also with the player laid out again since you pressed play, right after the page moved to another address of its own, or with the mini player docked → it follows, as soon as the page says its video plays.
   Test: MiniPlayerDockTests.theFirstLeaveTakesAVideoYouStarted
   Test: MiniPlayerDockTests.leavingRightAfterPressingPlayTakesTheVideo
+- Switch away just after clicking a page that hasn't reported any video → check once. If there's no video, release the page without polling. The check doesn't keep a draft out of Clear or prevent it asking before it closes.
+  Test: MiniPlayerDockTests.leavingAfterClickingAnOrdinaryPageDoesNotPollIt
+  Test: MiniPlayerDockTests.clearingImmediatelyAfterSwitchingStillAsksTheDraft
 - The same, the page answering more than a second after you left → nothing is taken; the video never turns up later.
   Test: MiniPlayerDockTests.aPageAnsweringLateTakesNothing
 - A now-playing row whose page plays a video the mini player isn't showing (one that didn't follow you, or minimized) → the row has Show Video, which puts that video in the mini player. Either the mini player shows the row's video or the row has Show Video, never neither: floating or docked, minimized, with the sidebar hidden or too short.
@@ -1192,6 +1211,9 @@
   Test: MiniPlayerPageTests.aVideoInAWebComponentFollows
 - A video however far down a page that keeps many (a feed) → it follows, and its row has Show Video, as the page's first would.
   Test: MiniPlayerPageTests.aVideoFarDownALongFeedFollows
+- When the newest player in a feed is audible, Zigzag skips reading playback state from earlier clips to detect sound. During media capture it still checks every stream (#1019).
+  Test: MiniPlayerPageTests.aPlayingClipReportsSoundWithoutScanningTheFeed
+  Test: NowPlayingCaptureTests.realSoundAndACallsAudioKeepTheirCard
 - A video in a web component that keeps its player in an open shadow root → it follows, only it shows in the card, and its row has Show Video, as for one in the page itself, whatever soundless clips the page plays beside it.
   Test: MiniPlayerDockTests.aVideoInAWebComponentFollowsAndHasShowVideo
   Test: MiniPlayerPageTests.aVideoInAWebComponentFollows
@@ -1334,12 +1356,20 @@
 - ⌘A with a pinned row picked → an open folder is picked and the pages in it aren't, as after a ⇧-click over them; filing or removing the picked rows leaves those pages in their folder.
   Test: FolderRowClickTests.selectAllPicksAnOpenFolderWithoutItsPages
   Test: SidebarRowMenuTests.afterSelectAllAFolderKeepsItsPages
-- ⌫, ⌦ or ⌘⌫ with rows picked → picked tabs close and picked pinned pages are removed, once per press.
+- ⌫, ⌦ or ⌘⌫ with rows picked → picked tabs close and picked pinned pages are removed, once per press. Plain ⌫ and ⌦ change nothing for a pick; only ⌘⌫ acts, once per press, and only while the sidebar list still has the keys.
   Test: SidebarDeleteKeyTests.deleteClosesPickedRowsOnceAndOnlyWhilePicked
+  Test: SidebarDeleteKeyTests.plainDeleteChangesNothingForPickedRows
+  Test: SidebarDeleteKeyTests.plainDeleteChangesNothingForPickedTabs
+  Test: SidebarDeleteKeyTests.commandDeleteClosesPickedRegularTabs
+  Test: SidebarDeleteKeyTests.commandDeleteClosesASplitRowOnceLikeItsX
+  Test: SidebarDeleteKeyTests.aMixedDeleteOfTabsAndCardsUsesOneUndo
+  Test: SidebarDeleteKeyTests.undoAfterAMixedTabAndCardDeleteRestoresEveryTabAndCard
+  Test: SidebarDeleteKeyTests.aPrivateWindowDeletesOnlyItsOwnTabs
+  Test: SidebarDeleteKeyTests.pickingACardGivesTheListTheKeysAndFocusLeavingStopsCommandDelete
 - One ⌘Z after that → every tab and pinned page it took comes back, and a pinned page that was open is open again.
   Test: SidebarRowMenuTests.aPickedTabAndAnOpenPinComeBackWithOneUndo
   Test: LeavePageTests.deletingAPinThatAsksWithATabIsOneUndo
-- ⌘W with a folder picked, by ⌘A or by itself → its open pages with a row on show unload with the rest and stay in it; one open out of sight in a shut folder stays open. The picked rows' Unload does the same.
+- ⌘W with a folder picked, by ⌘A or by itself → its open pages with a row on show unload with the rest and stay in it; one open out of sight in a shut folder stays open. The picked rows' Unload does the same, and cards picked alone unload their open pages and stay.
   Test: SidebarRowMenuTests.commandWOnAPickedFolderUnloadsItsOpenPages
 - ⌘W with only pinned pages that aren't open, or folders with no such page, picked → a beep: there's nothing to close, and they stay picked.
   Test: SidebarRowMenuTests.commandWWithNothingToCloseAmongThePickedRowsBeeps

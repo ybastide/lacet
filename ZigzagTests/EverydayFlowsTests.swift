@@ -878,7 +878,7 @@ import WebKit
         try click(view, point: point, count: count, at: time)
     }
 
-    private func click(_ view: InteractiveView, point: NSPoint, count: Int, at time: TimeInterval) throws {
+    private func click(_ view: NSView, point: NSPoint, count: Int, at time: TimeInterval) throws {
         func event(_ type: NSEvent.EventType) throws -> NSEvent {
             try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: time, windowNumber: view.window?.windowNumber ?? 0,
                                             context: nil, eventNumber: 0, clickCount: count, pressure: type == .leftMouseDown ? 1 : 0))
@@ -1542,7 +1542,7 @@ import WebKit
             await settleForDrag(controller)
             controller.window?.orderBack(nil)
             controller.window?.layoutIfNeeded()
-            _ = try pin("PDF")
+            _ = try pin("PDF", at: base)
             let mark = try pin("Drive", at: base)
             controller.listOpenBookmark(mark)
             let drive = try #require(controller.tabManager.bookmarkTab(for: mark.id))
@@ -1634,7 +1634,7 @@ import WebKit
             await expectRows(controller, ["PDF", "*Drive", other.displayTitle])
             try await drag(pdf, to: topOf(try shownRow(other, in: controller)), in: controller)
             #expect(pdf.bookmarkID == nil)
-            await expectRows(controller, ["*Drive", pdf.displayTitle, other.displayTitle])
+            await expectRows(controller, ["*Drive", "PDF", "Other"])
             await expectNothingLeftOver(controller, "PDF into the tabs")
         }
     }
@@ -1942,6 +1942,8 @@ import WebKit
                 typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
                 unsafeBitCast(prefs.method(for: noCache), to: Set.self)(prefs, noCache, false)
             }
+            // A load can finish before the first frame is visible to capture for Back.
+            try #require(await until { tab.pageShows && tab.hasLoadedOnce })
             tab.load(second, by: .you)
             #expect(await settled(tab, at: second))
             let before = try #require(page.backForwardList.backItem)
@@ -2558,9 +2560,18 @@ import WebKit
                         let screen = onScreen()
                         return mode == "scroll" ? screen.y.map { abs($0 - tops[route]!) <= 2 } ?? false : screen.mark == route
                     }
+                    // WebKit can skip history entries made without a user gesture. Follow each link with a real click.
                     for route in ["b", "c"] {
-                        _ = await js("document.getElementById('to-\(route)').click()")
+                        let center = try #require(await js("""
+                            const link = document.getElementById('to-\(route)');
+                            link.addEventListener('click', e => { if (e.isTrusted) window.clicked = link.id; }, { once: true });
+                            const r = link.getBoundingClientRect();
+                            return [r.x + r.width / 2, r.y + r.height / 2];
+                            """) as? [Double])
+                        let point = NSPoint(x: center[0], y: web.isFlipped ? center[1] : web.bounds.height - center[1])
+                        try click(web, point: web.convert(point, to: nil), count: 1, at: ProcessInfo.processInfo.systemUptime)
                         #expect(await untilAsync { web.url == base.appendingPathComponent("spa/\(route)") && shows(route) }, "\(way): \(route) by link")
+                        #expect(await js("return window.clicked") as? String == "to-\(route)", "\(way): trusted click on \(route)")
                         try await Task.sleep(for: .milliseconds(700))
                     }
                     // Back or Forward, then each turn: whether the picture covers the card, what the live page shows.

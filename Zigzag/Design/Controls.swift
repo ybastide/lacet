@@ -46,17 +46,18 @@ extension NSView {
     /// sized; before it has a size, it casts none.
     func refreshCardShadowPath() {
         guard let layer, layer.shadowOpacity > 0 else { return }
-        let b = layer.bounds
-        guard b.width > 4, b.height > 4 else { layer.shadowPath = CGMutablePath(); return }
-        let r = min(layer.cornerRadius, b.height / 2), inner = b.insetBy(dx: 2, dy: 2)
+        layer.shadowPath = Self.cardShadowPath(in: layer.bounds, cornerRadius: layer.cornerRadius)
+    }
+
+    static func cardShadowPath(in b: CGRect, cornerRadius: CGFloat) -> CGPath {
+        guard b.width > 4, b.height > 4 else { return CGMutablePath() }
+        let r = min(cornerRadius, b.width / 2, b.height / 2), inner = b.insetBy(dx: 2, dy: 2)
         let ring = CGMutablePath()
         ring.addRoundedRect(in: b, cornerWidth: r, cornerHeight: r)
         // The inner edge runs the other way round, so the shadow's nonzero fill leaves the middle empty.
-        var flip = CGAffineTransform(translationX: inner.midX * 2, y: 0).scaledBy(x: -1, y: 1)
-        if let reversed = CGPath(roundedRect: inner, cornerWidth: max(0, r - 2), cornerHeight: max(0, r - 2), transform: &flip) as CGPath? {
-            ring.addPath(reversed)
-        }
-        layer.shadowPath = ring
+        let flip = CGAffineTransform(translationX: inner.midX * 2, y: 0).scaledBy(x: -1, y: 1)
+        ring.addRoundedRect(in: inner, cornerWidth: max(0, r - 2), cornerHeight: max(0, r - 2), transform: flip)
+        return ring
     }
 }
 
@@ -318,7 +319,7 @@ class InteractiveView: NSView, NSViewToolTipOwner {
     /// Under a control that's held and slid from: in the title bar's band, a drag there moves the window otherwise.
     private var bandGuard: TitleBandGuard?
 
-    private func guardTitleBand() {
+    func guardTitleBand() {
         let guardView = bandGuard ?? TitleBandGuard(frame: bounds)
         guardView.frame = bounds
         guardView.autoresizingMask = [.width, .height]
@@ -2230,7 +2231,12 @@ final class DropdownButton: InteractiveView {
         updateButtonShadowPath()
         var x = Self.textInset
         if reservesIcon {
-            icon.frame = NSRect(x: x, y: (bounds.height - Self.iconSide) / 2, width: Self.iconSide, height: Self.iconSide)
+            // Center an odd-height symbol on the same pixel grid as the title. In a taller image view
+            // AppKit rounds the spare pixel up while the label rounds down on a 1× screen.
+            let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+            let height = icon.image.flatMap { $0.isTemplate ? min($0.size.height, Self.iconSide) : nil } ?? Self.iconSide
+            let y = ((bounds.midY - height / 2) * scale).rounded() / scale
+            icon.frame = NSRect(x: x, y: y, width: Self.iconSide, height: height)
             x = icon.frame.maxX + Tokens.Space.x2
         }
         chevron.frame = NSRect(x: bounds.width - Self.textInset - 10, y: (bounds.height - 14) / 2, width: 10, height: 14)

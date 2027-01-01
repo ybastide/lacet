@@ -122,8 +122,27 @@ bookmarks and folders in your order.
   Test: BookmarksBarTests.theBarStaysOutOfFullScreenPages
 - A change anywhere → every window's bar shows it at once.
   Test: BookmarksBarTests.everyWindowsBarFollowsAChange
-- The bar's place, in every layout (sidebar left, right or hidden, the address in the sidebar or above the page, split view, a narrow window, light and dark) → on one grid with the rows above the page: with the address in the sidebar, its chips on the sidebar's top row's line and the page starting where the sidebar's address does; with the address bar above the page, a second row on the page's card under it, as far from its buttons as they are from the bar's edges and from the page. Its first icon on the column of what leads the row above (the traffic lights, as the sidebar's icons are, or Back's glyph), the same whether the address bar above the page is on or off, so turning it on moves the chips down only; the » ends where that row's last button does. Chips are toolbar buttons' height with their corners, two points apart, names centered by their capitals; on the frame they take the space's ink and washes, on the page's card the page's.
+- The bar's place, in every layout (sidebar left, right or hidden, the address in the sidebar or above the page, split view, a narrow window, light and dark) → on one grid with the rows above the page: with the address in the sidebar, its chips on the sidebar's top row's line and the page starting where the sidebar's address does; with the address bar above the page, the chips fill a 26pt row directly below the bar and the page starts where the row ends. Its first icon on the column of what leads the row above (the traffic lights, as the sidebar's icons are, or Back's glyph), the same whether the address bar above the page is on or off; the » ends where that row's last button does. Chips are toolbar buttons' height with their corners, two points apart, names centered by their capitals; on the frame they take the space's ink and washes, on the page's card the page's.
   Test: BookmarksShots.theBarInEveryLayout
+  Test: BookmarksBarTests.theUnderBarRowIsItsChipsHeightAndStandaloneKeepsItsLine
+- An Autohide bar with the Bookmarks Bar on → the row is part of the bar's travel: both leave the window together, the page rises to the frame's top with no gap left for the row, and both come back flush with the page (#1091, #1100).
+  Test: BookmarksBarTests.theBookmarksRowRidesTheBarOutAndLeavesNoGap
+- With the Bookmarks Bar hidden, pulling the top bar grip past Full → past a small threshold the grip’s label reads
+  “Show bookmarks bar”; letting go there turns the bar on for every window, shows its row at its own 26pt height,
+  and settles the top bar at Full. Releasing before the threshold turns nothing on and snaps the top bar to the
+  nearer size as usual; with the bar already shown, the drag stops at Full. Turning the bar on updates the Show
+  Bookmarks Bar toggle and menu and travels with Settings in sync and backups; the row has no separate resize grip.
+  Test: TopBarTests.pullingTheGripPastFullOffersAndShowsTheBookmarksBar
+  Test: TopBarTests.pullingPastFullAndBackCancelsTheOffer
+  Test: TopBarTests.releasingBelowTheThresholdCancelsAndSnapsToTheNearestHeight
+  Test: TopBarTests.draggingPastFullWithBookmarksShownStopsAtFull
+  Test: TopBarTests.pullingPastFullInSplitShowsTheSharedRow
+  Test: TopBarTests.pullingPastFullShowsTheBarInEveryLayout
+  Test: TopBarTests.pullingTheGripPastFullWithAutohideShowsTheBarWithoutPuttingItAway
+  Test: TopBarTests.pullingTheGripPastFullWithReduceMotionShowsTheBarAtFull
+  Test: BookmarksBarTests.pullingTheGripTurnsOnTheBarForEveryWindowAndSettings
+- Pull past Full, then reverse just before letting go → the release point decides whether bookmarks appear. In another window with the top bar scrolled away, the page stays put and the row only appears when the bar comes back.
+  Test: BookmarksBarTests.pullingOutBookmarksKeepsTheOtherWindowsBarWhereItWas
 
 ## Bookmarks without a name
 - A bookmark without a name (imported so, or its name cleared) → keeps none, as in Chrome, Firefox and Zen.

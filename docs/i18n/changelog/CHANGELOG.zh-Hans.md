@@ -17,8 +17,12 @@ Zigzag 的每个版本，最新的在最上面。App 会显示你正在用的版
 - 有访问令牌的 GitHub 实时文件夹现在每 5 分钟更新一次。以前，所有实时文件夹都是每 30 分钟更新一次；订阅源和没有令牌的 GitHub 实时文件夹仍然如此，低电量模式下仍然全部每小时更新一次。
 - 实时文件夹中未载入的页面现在有一个按钮，可将其移出文件夹：点按页面的 × 一次可卸载页面，再点按一次可将其移除。移除的页面在文件夹下次更新时不会再回来。
 - 此分支现已更名为 Lacet，并有了自己的图标，这是 Zigzag 商标政策对分支的要求。设置和数据保存在单独的文件夹中，与 Zigzag 的分开。
-- 网站请求使用摄像头、麦克风或位置，发送通知或共享屏幕时，可以选择只允许一天。也可以在“网站设置”或“设置”›“隐私”›“网站权限”中提前撤销授权。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1018](https://github.com/ZigaoWang/zigzag/issues/1018))
-- 选择“帮助 › 开始调试记录（10 秒）”可以记录问题发生时 Zigzag 的运行情况。记录只保存在你的 Mac 上，是否共享由你决定。要随报告一起提交，请将文件从“访达”拖进电子邮件或 GitHub 议题。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1042](https://github.com/ZigaoWang/zigzag/issues/1042))
+- 在侧边栏选中收藏、固定页面、文件夹、标签页或标签组后，按 ⌘⌫ 删除，按一次 ⌘Z 就能全部恢复。单按 ⌫ 或 ⌦ 不再删除选中项。感谢 [datarip](https://github.com/datarip)。 ([#569](https://github.com/ZigaoWang/zigzag/issues/569))
+- 在“设置”›“外观”中打开“地址栏放在页面上方”。如果同时打开“自动隐藏”，向下滚动时地址栏就会隐藏。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1099](https://github.com/ZigaoWang/zigzag/issues/1099))
+- 顶部栏下方的书签栏占用的空间更少，网页能显示更多内容。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1091](https://github.com/ZigaoWang/zigzag/issues/1091))
+- 拖动顶部栏底部的把手，可在“紧凑”和“标准”之间切换。连按两下把手即可恢复为“标准”。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1092](https://github.com/ZigaoWang/zigzag/issues/1092))
+- 将把手向下拖过“标准”位置后松开，即可在所有窗口中显示书签栏。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1093](https://github.com/ZigaoWang/zigzag/issues/1093))
+- 将顶部栏的把手向上拖过“紧凑”位置即可隐藏顶部栏。点按“撤销”、从窗口顶部向下拖动，或选择“显示”›“显示顶部栏”即可恢复。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1096](https://github.com/ZigaoWang/zigzag/issues/1096))
 
 ### 修复
 - 即使你愿意允许，AI 应用也无法再上传更多含有你机密的文件：`.env` 文件、私钥、shell 历史记录、`~/.aws` 和 `~/.config` 等凭证文件夹、密码管理器的数据、“邮件”、“信息”以及其他 App 的私有数据。此前只拦下钥匙串、SSH 和 GPG 密钥、Zigzag 的数据以及其他浏览器的个人资料。当应用请求上传单个文件时，询问中现在还会显示文件的位置，而不仅是名称。
@@ -28,10 +32,6 @@ Zigzag 的每个版本，最新的在最上面。App 会显示你正在用的版
 - 在 Mac 的“键盘”设置里开启“键盘导航”后，折叠成图标的边栏现在在窗口打开时会保持折叠。以前边栏可能会自己展开，盖在页面上。
 - 关闭广告拦截后，Zigzag 不再下载广告过滤列表。此前无论是否开启都会获取并更新；现在会在你打开广告拦截时下载，并在你关闭后停止更新。
 - 当 Mac 自己的加密 DNS（例如 iCloud 专用代理）代替你选择的安全 DNS 服务器查找地址时，“设置 › 网络”现在会说明这一点。以前即使在这种情况下，显示的也是你选择的服务器。macOS 始终优先使用自己的加密 DNS，这一点没有改变。
-- 所有个人资料都重新开启了跨网站跟踪防护。你可以在“网站设置”里选择允许嵌入式登录，或阻止这个网站的所有第三方 Cookie。感谢 [Lakeland97](https://github.com/Lakeland97)。([#801](https://github.com/ZigaoWang/zigzag/issues/801))
-- 全屏时，窗口按钮直接浮在工具栏或网页上，背后不再有灰条。地址栏设为自动隐藏时，会和窗口按钮一起出现和收起。 ([#1083](https://github.com/ZigaoWang/zigzag/issues/1083))
-- 看视频时如果 WebKit 停止了页面，重新加载完成时只要同一个视频已经就绪，Zigzag 就能把进度调回到刚才看到的地方附近。 ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
-- 清除 Cookie 时切到其他标签页，新选中的页面不会再跟着刷新。
 
 ## [1.1.0] - 2026-12-18
 
@@ -85,6 +85,11 @@ Zigzag 的每个版本，最新的在最上面。App 会显示你正在用的版
 - 把侧栏拖窄后，仍能看到每个标签页标题的前几个字。再往里拖一点，就只显示图标。
 - 现在可以用 AppleScript 创建标签页分组、给分组改名，也可以把标签页移入或移出分组。查看已保存的分组列表时不会打开里面的网页。 ([#1077](https://github.com/ZigaoWang/zigzag/issues/1077))
 - 按住 ⌘ 或 ⇧ 点选，可以一起选中收藏卡片、固定磁贴和侧栏里的行。拖到其他区域、窗口、空间或个人资料后，按一次 ⌘Z 就能全部还原。感谢 [datarip](https://github.com/datarip)。 ([#1009](https://github.com/ZigaoWang/zigzag/issues/1009), [#569](https://github.com/ZigaoWang/zigzag/issues/569))
+- 网站请求使用摄像头、麦克风或位置，发送通知或共享屏幕时，可以选择只允许一天。也可以在“网站设置”或“设置”›“隐私”›“网站权限”中提前撤销授权。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1018](https://github.com/ZigaoWang/zigzag/issues/1018))
+- 选择“帮助 › 开始调试记录（10 秒）”可以记录问题发生时 Zigzag 的运行情况。记录只保存在你的 Mac 上，是否共享由你决定。要随报告一起提交，请将文件从“访达”拖进电子邮件或 GitHub 议题。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1042](https://github.com/ZigaoWang/zigzag/issues/1042))
+- 在“设置 › 外观 › 边栏外观”中，选择“系统”可跟随 Mac 的外观，也可以统一设为“浅色”或“深色”。切回“按空间”即可恢复各空间保存的色调。([#1085](https://github.com/ZigaoWang/zigzag/issues/1085))
+- 在“设置 › 外观”中打开“仅显示书签图标”，就能隐藏书签栏上的书签名称，不会删掉原名。文件夹名称仍会显示。([#1089](https://github.com/ZigaoWang/zigzag/issues/1089))
+- 在“设置 › 外观 › 顶部栏高度”中选择“紧凑”，就能降低顶部栏的高度。默认仍为“标准”。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1090](https://github.com/ZigaoWang/zigzag/pull/1090))
 
 ### 更改
 - 在侧边栏拖动固定页面和文件夹时，会正好落在线条指示的位置。在打开的文件夹名称正下方松开，会放进它的最上面；在它最后一行下方，往右移一格就留在文件夹里。拖着停在关着的文件夹上它会打开，靠近列表上下边缘时列表会滚动，空文件夹保持原位，一次 ⌘Z 就能撤销移动。感谢 [datarip](https://github.com/datarip)。([#729](https://github.com/ZigaoWang/zigzag/pull/729))
@@ -111,6 +116,9 @@ Zigzag 的每个版本，最新的在最上面。App 会显示你正在用的版
 - 侧栏还能看到标签页标题时，鼠标移上去会保持你设置的宽度。只有缩到只剩图标时才会自动展开。
 
 ### 修复
+- 如果 WebKit 停止了后台标签页，回到该标签页时，Zigzag 可以恢复视频的播放进度。页面重新加载时，必须只有原来那一个视频，且视频已准备好播放。Zigzag 不会自动播放视频。 ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- 信息流中最新的视频正在出声时，Zigzag 会跳过对之前视频的声音检查。 ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- 在空白空间里，将指针移到折叠的侧边栏上，分隔线的上下两端现在会像网页的边角一样自然地弯曲。 ([#1010](https://github.com/ZigaoWang/zigzag/issues/1010))
 - 在从屏幕边缘拉出的侧边栏里，指针停在已固定标签页或收藏的方块上，现在会像停在标签页的行上一样，把它的页面拉到侧边栏旁边。分屏或方块组的方块上，出来的是指针下那一部分的页面。 感谢 [Lakeland97](https://github.com/Lakeland97) 的反馈。 ([#982](https://github.com/ZigaoWang/zigzag/issues/982))
 - 实时文件夹现在会保留只有 magnet: 链接的订阅条目，并用链接里的名称作标题。打开一条会交给你的链接规则或打开 magnet 链接的应用，不会留下标签页。 感谢 [Lakeland97](https://github.com/Lakeland97) 的反馈。 ([#976](https://github.com/ZigaoWang/zigzag/issues/976))
 - 开启“双指捏合以显示所有标签页”时，在地图或其他自行处理捏合的页面上捏合，触控板和触摸屏上的捏合都会留在页面里，不再显示所有标签页。感谢 [Lakeland97](https://github.com/Lakeland97)。([#974](https://github.com/ZigaoWang/zigzag/issues/974))
@@ -234,7 +242,7 @@ Zigzag 的每个版本，最新的在最上面。App 会显示你正在用的版
 - 在触摸屏上，书签栏里的书签和地址栏里的扩展按钮现在和按住侧边栏里的一行一样：会抬起来，菜单开在手指旁边，往远离菜单的方向移动就能拖动，滑到菜单上就能选择。之前书签不能用手指拖动，还会在手指下面弹出另一个菜单，扩展按钮的菜单则打不开。 ([#1006](https://github.com/ZigaoWang/zigzag/issues/1006))
 - 唤醒的标签页、重新打开后恢复的标签页和刚打开的标签页，加载时不再显示一整页白屏。页面画出来之前会先显示它上次的画面，没有的话就显示空间自己的颜色，浅色深色都一样。打不开的页面，比如“此连接不是私密连接”或网站太久没响应，现在也铺在空间的颜色上，是 Zigzag 自己的样子，按钮和之前一样。 ([#1029](https://github.com/ZigaoWang/zigzag/issues/1029))
 - 侧边栏里的“新建标签页”、空的地址栏和其他空间的圆点，在任何空间颜色上都更清楚了。 ([#1029](https://github.com/ZigaoWang/zigzag/issues/1029))
-- 在 Instagram 上，从信息流打开的 Reels 暂停和播放不再比点击慢半拍。暂停视频后 Zigzag 可能会改变页面的帧率，为此把页面隐藏一瞬间，正好撞上你的下一次点击。现在播放过视频或声音的页面会一直保持帧率，直到你离开这个标签页或页面重新加载，不管视频放在页面的哪里。 ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
+- 网页播放过视频或音频后，即使暂停播放，Zigzag 也不会再调整帧率，直到你离开标签页或重新加载网页。 ([#1019](https://github.com/ZigaoWang/zigzag/issues/1019))
 - “在 Zigzag Mini 中打开区块”现在只显示你选的部分，排版和在页面上一样。缩放 Mini 或调整窗口大小时，它会等比缩放、形状不变，滚动也只在它里面进行，侧边栏里的部分也能选了。感谢 [Lakeland97](https://github.com/Lakeland97)。([#998](https://github.com/ZigaoWang/zigzag/issues/998))
 - 边栏折叠成图标时，在页面上变宽的那一列旁边，页面现在总会被裁到它的边上，点了标签页或在空间之间滑动后也一样；列收回去后，点过的标签页也不会再把 × 留在页面上。那里的分屏浏览每个页面单独占一行，带着自己的图标。页面还在载入或载入不了时，这一列会有一条细边和淡淡的阴影；页面上方有开发者模式的工具栏时，窗口按钮也还留在列里。 ([#1028](https://github.com/ZigaoWang/zigzag/issues/1028))
 - 边栏折叠成图标时，就算 Zigzag 没收到边缘点按、菜单或滚动结束的消息，指针离开后那一列也不会再一直宽着盖在页面上，也不会再变不宽。指针不在的地方也不会再一直亮着。 ([#1028](https://github.com/ZigaoWang/zigzag/issues/1028))
@@ -935,6 +943,31 @@ Zigzag 的每个版本，最新的在最上面。App 会显示你正在用的版
 - 把标签页移到另一个个人资料后，从这个标签页打开的弹窗仍使用原来的权限设置。
 - 扩展启动失败后，侧边面板需要用到它时，Zigzag 会再试一次。 ([#668](https://github.com/ZigaoWang/zigzag/issues/668))
 - 标签页从休眠中恢复后，用前进或后退切换视频或播客章节时，播放器跳到对应位置后，Zigzag 不会再重新加载页面。
+- 按住 ⌘ 点一下侧栏里已选中的一行，现在只会取消选中这一行，收藏卡片和固定磁贴仍会保留选中状态。感谢 [datarip](https://github.com/datarip)。([#1110](https://github.com/ZigaoWang/zigzag/pull/1110))
+- 所有个人资料都重新开启了跨网站跟踪防护。你可以在“网站设置”里选择允许嵌入式登录，或阻止这个网站的所有第三方 Cookie。感谢 [Lakeland97](https://github.com/Lakeland97)。([#801](https://github.com/ZigaoWang/zigzag/issues/801))
+- 全屏时，窗口按钮直接浮在工具栏或网页上，背后不再有灰条。地址栏设为自动隐藏时，会和窗口按钮一起出现和收起。 ([#1083](https://github.com/ZigaoWang/zigzag/issues/1083))
+- 看视频时如果 WebKit 停止了页面，重新加载完成时只要同一个视频已经就绪，Zigzag 就能把进度调回到刚才看到的地方附近。 ([#1021](https://github.com/ZigaoWang/zigzag/issues/1021))
+- 清除 Cookie 时切到其他标签页，新选中的页面不会再跟着刷新。
+- 固定的文件夹里网页再多，打开也更快了。侧栏和文件夹预览只加载当前可见的网站图标。感谢 [datarip](https://github.com/datarip)。([#1101](https://github.com/ZigaoWang/zigzag/pull/1101))
+- 拖动已固定的扩展图标调整顺序时，窗口不会再跟着移动。([#1105](https://github.com/ZigaoWang/zigzag/issues/1105))
+- 将指针移到侧栏的固定磁贴上，即可预览网页。([#1112](https://github.com/ZigaoWang/zigzag/issues/1112))
+- 标签页只使用麦克风或摄像头时，不再显示扬声器图标。
+- 历史记录中每组的箭头、图标和标题现在显示在同一行。
+- 分屏浏览时，拖动顶部栏中地址下方的空白处，就能移动对应的分屏。([#1088](https://github.com/ZigaoWang/zigzag/issues/1088))
+- 用力点按链接查看预览后，松手时不会再在原标签页中打开链接。([#1086](https://github.com/ZigaoWang/zigzag/issues/1086))
+- 在 Zigzag Mini 窗口中，指针移到上边缘并稍作停留后，隐藏的工具栏才会出现，不再挡住网页顶部的按钮。([#1115](https://github.com/ZigaoWang/zigzag/issues/1115))
+- 拖动侧边栏的标题栏或空白处时，侧边栏会固定在屏幕边缘，不再抖动。切换空间后，点击空白页也不会误点后面的窗口。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1117](https://github.com/ZigaoWang/zigzag/issues/1117), [#1119](https://github.com/ZigaoWang/zigzag/issues/1119))
+- 未使用分屏浏览时，书签栏会随地址栏一起隐藏和显示。感谢 [Lakeland97](https://github.com/Lakeland97)。([#1100](https://github.com/ZigaoWang/zigzag/issues/1100))
+- 展开折叠的边栏时，选中的标签页不会再短暂变暗。切换空间后，唤醒的页面也不会盖住边栏。
+- 分屏浏览时，侧边栏中选中标签页的网站图标与高亮边缘之间留出了更多空隙。
+- 如果你撤销了对固定标签页或收藏的删除操作，又编辑了页面，点“重做”时会先询问是否关闭页面。重做固定标签页的操作时，后来打开的标签页也会保留。
+- 允许访问通行密钥后，只有光标还在原来的输入框里，而且你还没输入任何内容时，建议才会重新出现。
+- 网站的临时通知权限到期后，就不能再发送通知了。
+- 点按“播放”后马上切换标签页，即使网页还没来得及通知 Zigzag 视频已开始播放，也能在小播放器里接着看。
+- 在扩展启动时打开边栏面板，如果扩展启动失败，可以直接在面板里再试一次。([#668](https://github.com/ZigaoWang/zigzag/issues/668))
+- 用 SingleFile 等扩展同时保存多个网页时，部分文件可能下载失败。 ([#623](https://github.com/ZigaoWang/zigzag/issues/623))
+- 切换标签页后立即点“清除”，有未保存更改的网页现在也会在关闭前询问你。
+- 在空间之间滑动到一半松手时，浮动侧边栏现在会和窗口一起平滑变色。
 
 ## [1.0.1] - 2026-12-20
 

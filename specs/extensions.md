@@ -50,9 +50,11 @@
   Test: FirefoxLimitTests.aFirefoxProxyExtensionSaysItsProxyWontWork
 
 ## Addresses
-- A Chrome extension added now (Chrome Web Store, .crx file or folder) → its pages are at chrome-extension://<id>/, as in Chrome, under the same ID Chrome gives it, so a site that lets only Chrome's extensions frame it (Meta's Muse side panel) loads in its pages.
+- A Chrome extension added now (Chrome Web Store, .crx file or folder) → its pages are at chrome-extension://<id>/, as in Chrome, under the same ID Chrome gives it, so a site that allows that extension to frame it can recognize its origin (#668).
   Test: ExtensionOriginTests.aNewChromeExtensionIsAtChromesAddressAndOneFromBeforeKeepsWebKits
   Test: ExtensionOriginTests.aSiteThatAllowsOnlyChromesExtensionLoadsInItsPagesAtChromesAddress
+- A side panel embeds a site that permits the extension to frame it → the panel and the frame can exchange messages with exact target origins while the frame is inert. Both receive the expected source window and origin.
+  Test: ExtensionOriginTests.sidePanelExchangesMessagesWithAnInertFrameAtExactOrigins
 - An extension added before #668 → keeps its webkit-extension://<id>/ address, and an update keeps it there, with everything it stored.
   Test: ExtensionOriginTests.anUpdateKeepsTheAddressAndWhatWasStoredAndAReinstallStartsAtChromesAddress
 - Removed and added again → it's at chrome-extension://<id>/, and what it kept in extension storage is gone, as a reinstall in Chrome starts afresh. One still in another profile keeps its address in every profile.
@@ -451,6 +453,8 @@
   Test: ExtensionSidePanelTests.aBackgroundFailureWaitsForAPanelBeforeRetrying
 - That retry fails too → the panel offers Try Again and keeps its first request until the background starts. Replacing the panel cancels its retry.
   Test: ExtensionSidePanelTests.aFailedPanelWaitsForRetryUnlessReplaced
+- Open while the background is still starting → the panel opens at once and stays as it is on success. If startup and its retry both fail, Try Again opens the page afresh once the background starts.
+  Test: ExtensionSidePanelTests.openingAPanelEarlyKeepsTheBackgroundRetry
 - A panel waiting for startup or showing Try Again → `runtime.getContexts` omits it until the extension page opens and drops it again on close.
   Test: ExtensionSidePanelTests.onlyTheLoadedPanelAppearsInContexts
 - An extension's side panel opens, or closes → the panel is there, or gone, at once and the page glides narrower or wider beside it, from the keyboard too; with Reduce Motion the page takes its new width at once.

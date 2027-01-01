@@ -270,7 +270,7 @@ struct MiniPlayerPageTests {
         let loading = Loading()
         webView.navigationDelegate = loading
         // In the page's own world. A source held at zero; then a step far below hearing (-120 dB).
-        let page = "<html><body><script>window.ctx = new AudioContext(); window.s = ctx.createConstantSource(); s.offset.value = 0; s.connect(ctx.destination); s.start(); ctx.resume();</script></body></html>"
+        let page = "<html><body><script>window.ctx = new AudioContext(); window.s = ctx.createConstantSource(); s.offset.value = 0; s.connect(ctx.destination); s.start(); window.started = ctx.resume();</script></body></html>"
         await withCheckedContinuation { done in
             loading.done = done
             webView.loadHTMLString(page, baseURL: URL(string: "https://audio.test/"))
@@ -279,13 +279,12 @@ struct MiniPlayerPageTests {
             try await Task.sleep(for: .milliseconds(wait))
             return webView.value(forKey: key) as? Bool ?? false
         }
-        // The Mac's sound output can take a moment to start.
-        var state: String?
-        for _ in 0..<100 where state != "running" {
-            state = try await webView.evaluateJavaScript("ctx.state") as? String
-            if state != "running" { try await Task.sleep(for: .milliseconds(50)) }
-        }
-        try #require(state == "running")
+        // Navigation can finish before the audio device starts. Measure silence only once it's running.
+        let state = try await webView.callAsyncJavaScript("""
+            await Promise.race([started, new Promise(resolve => setTimeout(resolve, 5000))]);
+            return ctx.state;
+            """, contentWorld: .page)
+        try #require(state as? String == "running")
         #expect(try await !playing(after: 1500))
         _ = try await webView.evaluateJavaScript("s.offset.value = 0.000001; 1")
         // WebKit hears it within a second or two, later while the Mac is busy.
@@ -724,10 +723,19 @@ struct MiniPlayerPageTests {
         context.evaluateScript(CaptureSound.script.source)
         try #require(context.exception == nil)
         context.evaluateScript("""
+        let oldReads = 0;
+        const older = Array.from({length: 200}, () => {
+            const m = new HTMLMediaElement();
+            Object.defineProperty(m, 'paused', {get() { oldReads++; return true; }});
+            m.play();
+            return m;
+        });
+        oldReads = 0;
         clip.play(); flush();
         clip.play(); flush();
         """)
         try #require(context.exception == nil)
+        #expect(context.evaluateScript("oldReads").toInt32() == 0)
         #expect(context.evaluateScript("scans").toInt32() == 0)
         #expect(context.evaluateScript("heard.join()").toString() == "other")
         // Muted, this clip no longer decides the answer. Another element can still be audible.
@@ -738,7 +746,7 @@ struct MiniPlayerPageTests {
         #expect(context.evaluateScript("heard.join()").toString() == "other,")
     }
 
-    @Test func onlyASingleUserStartedVideoSavesItsPlace() throws {
+    private func playbackContext(inShadow: Bool) throws -> JSContext {
         let context = try #require(JSContext())
         context.evaluateScript("""
         var window = this, top = this, innerWidth = 800, innerHeight = 600;
@@ -746,19 +754,54 @@ struct MiniPlayerPageTests {
         var location = {href: 'https://example.org/watch'};
         var webkit = {messageHandlers: {\(PageVideos.messageName): {postMessage(m) { reports.push(m); }}}};
         function addEventListener(kind, f) { (handlers[kind] ??= []).push(f); }
-        function fire(type) { handlers[type]?.forEach(f => f({type, target: clip, isTrusted: true, clientX: 10, clientY: 10})); }
+        const inShadow = \(inShadow), playerHandlers = inShadow ? {} : handlers;
+        function fire(type) {
+          const target = type === 'pointerdown' ? handlers : playerHandlers;
+          target[type]?.forEach(f => f({type, target: clip, isTrusted: true, clientX: 10, clientY: 10}));
+        }
         function setTimeout() { return 1; }
         function getComputedStyle() { return {}; }
-        class ShadowRoot {}
+        class ShadowRoot {
+          isConnected = true;
+          addEventListener(kind, f) { (playerHandlers[kind] ??= []).push(f); }
+          querySelectorAll(selector) { scans++; return selector === '*' ? [] : [clip]; }
+        }
+        const shadowRoot = new ShadowRoot();
         var clip = {tagName: 'VIDEO', localName: 'video', paused: false, volume: 1, readyState: 4,
                     currentSrc: 'https://example.org/movie', currentTime: 31, duration: 120,
-                    matches: () => false, getRootNode: () => document,
+                    matches: () => false, getRootNode: () => inShadow ? shadowRoot : document,
                     getBoundingClientRect: () => ({left: 0, top: 0, bottom: 240, right: 320, width: 320})};
-        var document = {addEventListener, visibilityState: 'visible', querySelectorAll() { scans++; return [clip]; }};
+        var document = {addEventListener, visibilityState: 'visible', querySelectorAll(selector) {
+          scans++;
+          if (selector === '*') return inShadow ? [{shadowRoot}] : [];
+          return inShadow ? [] : [clip];
+        }};
         """)
         context.evaluateScript(PageVideos.script.source)
+        try #require(context.exception == nil)
+        return context
+    }
+
+    @Test(arguments: [false, true])
+    func recoveryLeavesAPlayingVideoAtZeroAlone(inShadow: Bool) throws {
+        let context = try playbackContext(inShadow: inShadow)
         context.evaluateScript("""
-        window.__zigzagVideos.report();
+        clip.currentTime = 0;
+        function restore() { window.__zigzagVideos.restorePlace(location.href, clip.currentSrc, 31, 120); }
+        restore();
+        """)
+        try #require(context.exception == nil)
+        #expect(context.evaluateScript("clip.currentTime").toInt32() == 0)
+        context.evaluateScript("clip.paused = true; restore()")
+        try #require(context.exception == nil)
+        #expect(context.evaluateScript("clip.currentTime").toInt32() == 31)
+    }
+
+    @Test(arguments: [false, true])
+    func onlyASingleUserStartedVideoSavesItsPlace(inShadow: Bool) throws {
+        let context = try playbackContext(inShadow: inShadow)
+        context.evaluateScript("""
+        if (inShadow) window.__zigzagVideos.look(); else window.__zigzagVideos.report();
         reports = [];
         fire('timeupdate');
         """)
@@ -769,7 +812,8 @@ struct MiniPlayerPageTests {
         for (let i = 0; i < 100; ++i) fire('timeupdate');
         """)
         try #require(context.exception == nil)
-        #expect(context.evaluateScript("reports.length === 1 && reports[0].time === 31 && scans === 1").toBool())
+        #expect(context.evaluateScript("reports.length === 1 && reports[0].time === 31").toBool())
+        #expect(context.evaluateScript("scans").toInt32() == (inShadow ? 4 : 1))
         context.evaluateScript("""
         fire('seeking'); clip.currentSrc = 'blob:https://example.org/movie'; now = 6000; fire('timeupdate');
         """)
