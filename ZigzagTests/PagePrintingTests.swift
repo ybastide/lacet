@@ -2,6 +2,7 @@ import AppKit
 import PDFKit
 import Testing
 import WebKit
+import os
 @testable import Zigzag
 
 /// A page's own Print button reaches Zigzag: WebKit looks for these (unpublished) delegate methods on the web view's UI
@@ -92,6 +93,52 @@ import WebKit
         }
         #expect(worked == true)
         #expect(PDFDocument(url: file)?.string?.contains("on track") == true)
+    }
+
+    /// As a print starts and ends, WebKit has the page's view draw what waits to be drawn, from its print thread, and
+    /// AppKit asks the views around the page there. The main thread does it instead.
+    @Test func thePrintThreadLeavesTheViewsAroundThePageAlone() async throws {
+        final class Around: NSView {
+            nonisolated let asked = OSAllocatedUnfairLock(initialState: (main: 0, elsewhere: [String]()))
+            nonisolated private func note(_ what: String) {
+                let isMain = Thread.isMainThread
+                asked.withLock { if isMain { $0.main += 1 } else { $0.elsewhere.append(what) } }
+            }
+            nonisolated override func draw(_ dirtyRect: NSRect) { note("draw") }
+            nonisolated override var isFlipped: Bool { note("isFlipped"); return false }
+            nonisolated override var isOpaque: Bool { note("isOpaque"); return false }
+        }
+        let window = BrowserWindow(contentRect: NSRect(x: -6000, y: 200, width: 600, height: 400))
+        defer { window.close() }
+        let around = Around(frame: NSRect(x: 0, y: 0, width: 600, height: 400)), webView = WKWebView(frame: around.bounds)
+        around.addSubview(webView)
+        window.contentView?.addSubview(around)
+        window.orderBack(nil)
+        webView.loadHTMLString("<p>Everything is on track.</p>", baseURL: nil)
+        for _ in 0..<200 where webView.isLoading { try await Task.sleep(for: .milliseconds(25)) }
+        WebKitPrivateAPI.setDrawsBackground(false, of: webView)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("print-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let operation = webView.printOperation(with: PagePrinting.savingInfo(to: file))
+        operation.view?.frame = webView.bounds
+        operation.showsPrintPanel = false
+        operation.showsProgressPanel = false
+        // The main thread is held between marking and drawing, so the print thread finds something waiting.
+        func markAndHold() {
+            for view in [around, webView] { view.needsDisplay = true }
+            usleep(40_000)
+        }
+        var worked: Bool?
+        PagePrinting.run(operation, for: window) { worked = $0 }
+        for _ in 0..<300 where worked == nil {
+            markAndHold()
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(worked == true)
+        #expect(PDFDocument(url: file)?.string?.contains("on track") == true)
+        let asked = around.asked.withLock { $0 }
+        #expect(asked.main > 0)
+        #expect(asked.elsewhere.isEmpty)
     }
 
     /// A page's print() in a background tab (its page has no window) never gets a sheet: it's finished at once.
